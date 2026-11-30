@@ -55,8 +55,10 @@ Both the workspace and browser containers drop all capabilities, set `no-new-pri
 
 | Container | Source install (`compose.yaml`)                            | Local desktop runtime                              | Self-hosted server defaults                                |
 | --------- | ---------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------- |
-| Workspace | 8 GB memory, up to 4 CPUs, 4,096 processes                 | 2 GB memory, 2 CPUs, 1,024 processes               | 2 GB memory, no CPU limit, 512 processes                   |
+| Workspace | 8 GB memory, up to 4 CPUs, 4,096 processes                 | 6 GB memory, 2 CPUs, 1,024 processes               | 2 GB memory, no CPU limit, 512 processes                   |
 | Browser   | 8 GB memory, up to 6 CPUs, 4,096 processes, read-only root | 2 GB memory, 2 CPUs, 768 processes, read-only root | 3 GB memory, no CPU limit, 1,024 processes, read-only root |
+
+On Windows, the desktop runtime gives the workspace container the PC's GPU. Nod passes the `/dev/dxg` device and mounts `/usr/lib/wsl` read-only, then sets `LD_LIBRARY_PATH` to `/usr/lib/wsl/lib`, so tools such as CUDA builds use the driver. The browser container gets no GPU.
 
 For source installs, `pnpm start` uses the Docker daemon's CPU count when it is lower than these caps. It also respects lower `NOD_WORKSPACE_CPUS` and `NOD_BROWSER_CPUS` values from the shell or `.env`. Direct Compose commands keep the listed defaults; set those variables when using a smaller Docker VM.
 
