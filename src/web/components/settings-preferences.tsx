@@ -70,18 +70,20 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
     Number.isInteger(cpuValue) &&
     cpuValue >= 1 &&
     cpuValue <= 16;
+  const [saveError, setSaveError] = useState('');
   function apply() {
     if (!valid) return;
-    void native.save({ workspaceMemory: memoryValue, workspaceCpus: cpuValue }).catch(() => {});
+    setSaveError('');
+    void native
+      .save({ workspaceMemory: memoryValue, workspaceCpus: cpuValue })
+      .catch((cause: unknown) =>
+        setSaveError(
+          cause instanceof Error ? cause.message : 'Could not save the workspace resources.',
+        ),
+      );
   }
   return (
-    <form
-      className="account-resources"
-      onSubmit={(event) => {
-        event.preventDefault();
-        apply();
-      }}
-    >
+    <div className="account-resources">
       <h3>Workspace resources</h3>
       <div className="account-resource-row">
         <Input
@@ -110,7 +112,7 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
           onChange={(event) => setCpus(event.target.value)}
         />
         <span>CPUs</span>
-        <Button type="submit" size="sm" disabled={native.busy || !valid}>
+        <Button type="button" size="sm" disabled={native.busy || !valid} onClick={apply}>
           Apply
         </Button>
         <Button
@@ -131,7 +133,8 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
         {defaultCpus} CPUs; allowed 2–12 GiB and 1–16 CPUs.
       </p>
       {!valid && <p className="field-hint">Enter 2–12 GiB and 1–16 whole numbers.</p>}
-    </form>
+      {saveError && <Notice>{saveError}</Notice>}
+    </div>
   );
 }
 
