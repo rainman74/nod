@@ -984,7 +984,9 @@ export function createChatSdkTransport(
           parsed.data.chat.type !== 'private' &&
           !fromOwner &&
           telegramGroupUsers !== '*' &&
-          !(telegramGroupUsers instanceof Set && telegramGroupUsers.has(String(parsed.data.from.id)))
+          !(
+            telegramGroupUsers instanceof Set && telegramGroupUsers.has(String(parsed.data.from.id))
+          )
         ) {
           dropped('telegram', 'unknown_sender');
           return accepted();
@@ -1003,7 +1005,8 @@ export function createChatSdkTransport(
             .trim();
           const owner = String(parsed.data.from.id) === String(env.TELEGRAM_ALLOWED_USER_ID);
           const spoof = /\[[^\[\]\n]*\bid\s*\d{3,}[^\[\]\n]*\]/gi;
-          text = `[${sender || parsed.data.from.username || 'unknown'}${owner ? ', owner' : ''}, id ${parsed.data.from.id}] ${text.replace(spoof, '')}`;
+          const chat = `chat ${parsed.data.chat.type}, group id ${parsed.data.chat.id}`;
+          text = `[${sender || parsed.data.from.username || 'unknown'}${owner ? ', owner' : ''}, id ${parsed.data.from.id}, ${chat}] ${text.replace(spoof, '')}`;
         }
         const replied = parsed.data.reply_to_message;
         const message = telegram.parseMessage({
