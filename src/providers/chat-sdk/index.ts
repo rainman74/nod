@@ -19,7 +19,9 @@ import { MessagingConnectionError } from '../../ports/messaging.ts';
 import {
   telegramAttachments,
   telegramGroupAddressed,
+  telegramGroupBotNames,
   telegramGroupChatIds,
+  telegramGroupUserIds,
   telegramMessage,
   telegramPairing,
   telegramUpdateTypes,
@@ -483,6 +485,9 @@ export function createChatSdkTransport(
         timeouts,
       )
     : undefined;
+  const telegramGroups = telegramGroupChatIds(env);
+  const telegramGroupUsers = telegramGroupUserIds(env);
+  const telegramBotNames = telegramGroupBotNames(env);
   const whatsapp = configured('whatsapp')
     ? new WhatsApp(
         {
@@ -952,8 +957,8 @@ export function createChatSdkTransport(
           (String(parsed.data.from.id) !== String(parsed.data.chat.id) &&
             !(
               parsed.data.chat.type !== 'private' &&
-              telegramGroupChatIds.includes(String(parsed.data.chat.id)) &&
-              telegramGroupAddressed(parsed.data)
+              telegramGroups.has(String(parsed.data.chat.id)) &&
+              telegramGroupAddressed(parsed.data, telegramBotNames)
             ))
         ) {
           if (update.success && update.data.message !== undefined)
@@ -972,6 +977,15 @@ export function createChatSdkTransport(
         );
         if (fromOwner && pairing) return { ...accepted(), pairing };
         if (parsed.data.chat.type === 'private' && !fromOwner) {
+          dropped('telegram', 'unknown_sender');
+          return accepted();
+        }
+        if (
+          parsed.data.chat.type !== 'private' &&
+          !fromOwner &&
+          telegramGroupUsers !== '*' &&
+          !(telegramGroupUsers instanceof Set && telegramGroupUsers.has(String(parsed.data.from.id)))
+        ) {
           dropped('telegram', 'unknown_sender');
           return accepted();
         }

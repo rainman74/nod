@@ -48,6 +48,49 @@ function managedConfigurationReady(provider: ChannelProvider, values: Record<str
   );
 }
 
+function telegramAccessInput(input: unknown) {
+  const parsed = z
+    .object({
+      groupIds: z.string().max(8192).optional(),
+      userIds: z.string().max(8192).optional(),
+      botUsernames: z.string().max(2048).optional(),
+    })
+    .strict()
+    .safeParse(input);
+  if (!parsed.success) throw new ChannelSetupFailure('invalid_input');
+  const list = (value: string | undefined) =>
+    String(value ?? '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  const groupIds = [...new Set(list(parsed.data.groupIds))];
+  const userIds = [...new Set(list(parsed.data.userIds))];
+  const botUsernames = [
+    ...new Set(list(parsed.data.botUsernames).map((name) => name.replace(/^@/, '').toLowerCase())),
+  ];
+  if (
+    groupIds.length > 100 ||
+    userIds.length > 100 ||
+    botUsernames.length > 20 ||
+    groupIds.some((id) => !/^-?\d{1,20}$/.test(id)) ||
+    userIds.some((id) => !/^(?:\*|\d{1,20})$/.test(id)) ||
+    botUsernames.some((name) => !/^[a-z0-9_]{3,64}$/.test(name))
+  )
+    throw new ChannelSetupFailure('invalid_input');
+  return {
+    environment: {
+      TELEGRAM_GROUP_IDS: groupIds.join(','),
+      TELEGRAM_USER_IDS: userIds.join(','),
+      TELEGRAM_BOT_USERNAMES: botUsernames.join(','),
+    },
+    summary: { groupIds, userIds, botUsernames },
+  };
+}
+
+function telegramAccessChange(input: unknown): input is { access: unknown } {
+  return Boolean(input && typeof input === 'object' && 'access' in input);
+}
+
 export function channelConnectionObservations(
   channels: ChannelSetupSummary[],
   managed: Partial<Record<ChannelProvider, Record<string, string>>> = {},
@@ -107,6 +150,12 @@ const summarySchema = z.object({
     .regex(/^[A-Za-z0-9_]{1,64}$/)
     .optional(),
   allowedUserId: z.string().regex(telegramUserId).optional(),
+  groupIds: z.array(z.string().regex(/^-?\d{1,20}$/)).max(100).optional(),
+  userIds: z
+    .array(z.string().regex(/^(?:\*|\d{1,20})$/))
+    .max(100)
+    .optional(),
+  botUsernames: z.array(z.string().regex(/^[a-z0-9_]{3,64}$/)).max(20).optional(),
   pairingExpiresAt: z.iso.datetime().optional(),
 });
 const pairingSender = {
@@ -137,6 +186,9 @@ const fields: Record<ChannelProvider, Set<string>> = {
     'TELEGRAM_PAIRING_CODE_HASH',
     'TELEGRAM_PAIRING_EXPIRES_AT',
     'TELEGRAM_PAIRING_CANDIDATE',
+    'TELEGRAM_GROUP_IDS',
+    'TELEGRAM_USER_IDS',
+    'TELEGRAM_BOT_USERNAMES',
   ]),
   whatsapp: new Set([
     'WHATSAPP_ENABLED',
@@ -466,6 +518,26 @@ export async function createChannelSettings(
           ok: true,
           channel: summarySchema.parse(row?.summary ?? { provider, enabled: false }),
         };
+      }
+      if (telegramAccessChange(input)) {
+        if (provider !== 'telegram') throw new ChannelSetupFailure('invalid_input');
+        const access = telegramAccessInput(input.access);
+        const row = (await store.read()).find((item) => item.provider === provider);
+        if (!row) throw new ChannelSetupFailure('invalid_input');
+        const current = await environment();
+        const nextEnvironment = { ...current, ...access.environment };
+        const summary = summarySchema.parse({
+          ...row.summary,
+          ...access.summary,
+          provider,
+          enabled: row.enabled,
+        });
+        const encryption = await encryptionKey();
+        const ciphertext = seal(encryption, owner, provider, nextEnvironment);
+        await store.save({ provider, enabled: row.enabled, ciphertext, summary }, async () => {
+          await options.apply(nextEnvironment);
+        });
+        return { ok: true, channel: summary };
       }
       const oldEnvironment = await environment();
       let ciphertext: string | null = null;

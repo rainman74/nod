@@ -14,25 +14,51 @@ const telegramFile = z.object({
   mime_type: z.string().min(1).max(200).optional(),
 });
 
-// Group chats whose messages Nod accepts. Add or remove ids here.
-export const telegramGroupChatIds: readonly string[] = [
-  '-1000000000001',
-  '-1000000000002',
-  '-1000000000003',
-  '-1000000000004',
-  '-1000000000005',
-];
+export function telegramGroupChatIds(env: Record<string, string | undefined>): Set<string> {
+  return new Set(
+    String(env.TELEGRAM_GROUP_IDS ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter((value) => /^-?\d{1,20}$/.test(value)),
+  );
+}
 
-// Group chats only pass when the bot is named or a bot message is replied to.
-export const telegramGroupMention = /(?:@your_bot|\byourbot\b)/i;
+export function telegramGroupUserIds(
+  env: Record<string, string | undefined>,
+): '*' | Set<string> {
+  const values = String(env.TELEGRAM_USER_IDS ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (values.includes('*')) return '*';
+  return new Set(values.filter((value) => /^\d{1,20}$/.test(value)));
+}
 
-export function telegramGroupAddressed(message: {
-  text: string;
-  caption?: string;
-  reply_to_message?: { from?: { is_bot?: boolean } };
-}): boolean {
+export function telegramGroupBotNames(env: Record<string, string | undefined>): string[] {
+  return [
+    ...new Set(
+      String(env.TELEGRAM_BOT_USERNAMES ?? '')
+        .split(',')
+        .map((value) => value.trim().replace(/^@/, '').toLowerCase())
+        .filter((value) => /^[a-z0-9_]{3,64}$/.test(value)),
+    ),
+  ];
+}
+
+export function telegramGroupAddressed(
+  message: {
+    text: string;
+    caption?: string;
+    reply_to_message?: { from?: { is_bot?: boolean } };
+  },
+  botNames: readonly string[],
+): boolean {
   if (message.reply_to_message?.from?.is_bot) return true;
-  return telegramGroupMention.test(`${message.text ?? ''} ${message.caption ?? ''}`);
+  const text = `${message.text ?? ''} ${message.caption ?? ''}`;
+  return botNames.some((name) => {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:@${escaped}(?![\\w])|\\b${escaped}\\b)`, 'i').test(text);
+  });
 }
 
 export const telegramMessage = z.object({
