@@ -205,6 +205,7 @@ export interface RuntimeContext {
     messageId: string,
     reaction: MessageReaction | null,
   ): Promise<AgentReactionResult>;
+  deleteChannelMessage?(input: { messageId?: string }): Promise<'sent' | 'unsupported'>;
   connections?(
     action: 'list' | 'discover' | 'connect' | 'propose',
     service?: string,

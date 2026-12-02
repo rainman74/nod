@@ -393,6 +393,11 @@ export interface ThreadDependencies {
   reactToMessage?: (
     input: AgentReactionInput,
   ) => ReturnType<NonNullable<RuntimeContext['reactToMessage']>>;
+  deleteChannelMessage?: (
+    turn: TurnRef,
+    input: { messageId?: string },
+    signal: AbortSignal,
+  ) => ReturnType<NonNullable<RuntimeContext['deleteChannelMessage']>>;
   manage: (
     turn: TurnRef,
     action: string,
@@ -2892,7 +2897,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
       await current((client) => insertEvent(client, turnId, type, summary, event));
       working();
     };
-    const { reactToMessage, connections } = dependencies;
+    const { reactToMessage, deleteChannelMessage, connections } = dependencies;
     const limit = await dependencies.spendingLimit?.();
     if (limit && turn.source !== 'user') {
       limited = true;
@@ -2980,6 +2985,8 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
         fenced((messageId, reaction) =>
           reactToMessage({ threadId, turnId, messageId, reaction, signal }),
         ),
+      deleteChannelMessage:
+        deleteChannelMessage && fenced((input) => deleteChannelMessage(ref, input ?? {}, signal)),
       connections:
         connections &&
         fenced((action, service, proposal, newAccount, query, connectionId) =>
