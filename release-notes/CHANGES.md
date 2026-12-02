@@ -1,6 +1,6 @@
 # Changes in this unofficial build
 
-Version 0.10.6.1, based on Nod 0.10.6 (upstream `81b9a1e0`) with the local
+Version 0.10.6.2, based on Nod 0.10.6 (upstream `81b9a1e0`) with the local
 patch set on the `release` branch of https://github.com/rainman74/nod.
 
 This is not an official Nod release. n8n GmbH does not publish, endorse or
@@ -47,6 +47,11 @@ support it.
 - Group members may run workspace shell commands. Apps, the Vault, payments,
   browser work and settings changes stay owner-only.
 - Pairing and reactions remain owner-only.
+- The owner can withdraw Nod's own Telegram messages: ask Nod to delete its last
+  message in the chat, or name a message. The message disappears in Telegram; the
+  entry in Nod's own history stays.
+- A wrong parameter binding in the trust check made Telegram actions fail with a
+  database error; the owner lookup now uses a bound parameter.
 
 ## Settings
 
