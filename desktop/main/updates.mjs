@@ -570,59 +570,6 @@ export async function macInstallerRunning(label) {
   return /^\t"PID" = \d+;$/m.test(stdout);
 }
 
-export function startDesktopUpdateChecks({
-  check,
-  powerMonitor,
-  defer = false,
-  interval = 6 * 60 * 60 * 1000,
-  retry = 60_000,
-}) {
+export function startDesktopUpdateChecks() {
   return () => {};
-  let timer;
-  let failures = 0;
-  let pending = false;
-  let resumePending = false;
-  let stopped = false;
-  let due = 0;
-  const run = async () => {
-    if (stopped || pending) return;
-    pending = true;
-    clearTimeout(timer);
-    try {
-      await check();
-      failures = 0;
-    } catch {
-      failures++;
-    } finally {
-      pending = false;
-      const delay = resumePending
-        ? 0
-        : failures
-          ? Math.min(interval, 15 * 60_000, retry * 2 ** Math.min(failures - 1, 10))
-          : interval;
-      resumePending = false;
-      due = Date.now() + delay;
-      if (!stopped) {
-        timer = setTimeout(run, delay);
-        timer.unref?.();
-      }
-    }
-  };
-  const resume = () => {
-    if (stopped || (!failures && Date.now() < due)) return;
-    if (pending) resumePending = true;
-    else void run();
-  };
-  powerMonitor.on('resume', resume);
-  if (defer) {
-    const delay = 15 * 60_000;
-    due = Date.now() + delay;
-    timer = setTimeout(run, delay);
-    timer.unref?.();
-  } else void run();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-    powerMonitor.removeListener('resume', resume);
-  };
 }
