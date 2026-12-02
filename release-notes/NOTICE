@@ -1,0 +1,22 @@
+Nod
+Copyright 2026 n8n GmbH
+
+This product includes software developed at n8n GmbH (https://n8n.io/).
+
+The local phoneme processor includes Spellophone and eSpeak NG under
+GPL-3.0-or-later. Its source file src/providers/local-speech/phonemizer-worker.ts
+is distributed under GPL-3.0-or-later. See desktop/licenses/speech.md for component
+attribution and corresponding source. Desktop builds include the license and
+verified source archives under engine/licenses/speech.
+
+Agent Plugins 1.0.0 JSON Schemas
+Source: https://github.com/agentplugins/agent-plugins-spec
+Schemas in src/server/agent-plugins/ are distributed under Apache-2.0.
+
+Modifications in this unofficial build
+Copyright 2026 rainman74
+
+This is an unofficial build of Nod, modified by rainman74 on GitHub.
+It is not published, endorsed or supported by n8n GmbH.
+The changes are listed in CHANGES.md next to this file.
+The modified source is available at https://github.com/rainman74/nod/tree/release

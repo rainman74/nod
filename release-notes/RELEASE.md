@@ -1,0 +1,83 @@
+# Nod 0.10.6.1 — unofficial build
+
+An unofficial Windows build of Nod 0.10.6.1 with local patches for GPU use,
+configurable workspace resources, quiet updates and Telegram group chats.
+
+**This is not an official Nod release.** It is not published, endorsed or
+supported by n8n GmbH. Use it at your own risk.
+
+## What is different
+
+- **GPU in the workspace:** the local GPU is available to the Windows workspace.
+- **Configurable resources:** workspace memory and CPUs are set in the desktop
+  settings. Default 2 GiB / 2 CPUs; 12 GiB / 6 CPUs for local image models. The
+  chosen values survive restarts, and “Default” only resets the fields until
+  “Apply” is pressed.
+- **Quiet updates:** no automatic update checks, downloads or installs. The
+  manual update check still works.
+- **Payment guard:** normal messages are no longer mistaken for card security
+  codes when no payment is open.
+- **Telegram groups:** allowlisted groups are accepted when the bot is
+  addressed; private chats remain owner-only. Group members can be allowed with
+  `*` or explicit user IDs. Group members may run workspace shell commands;
+  apps, the Vault, payments and settings stay owner-only.
+- **Settings UI:** Telegram group IDs, allowed senders and bot names; workspace
+  memory and CPUs, with immediate apply and a Default button.
+
+See `CHANGES.md` for the full list.
+
+## Requirements
+
+- Windows 11 x64 with WSL 2.
+- Enough free disk space for the app and its runtime.
+
+## Install
+
+1. Download `nod-Setup-x64.exe` and `nod-Runtime-win32-x64.tar.gz` from the same
+   release.
+2. Run the installer and choose the folder you want to use.
+3. Start Nod. On first launch it sets up its private computer.
+
+The installer uses `nod-Runtime-win32-x64.tar.gz` when it sits next to the
+installer.
+
+Windows may show "Windows protected your PC" because this unofficial build is not
+code-signed; that is expected and does not mean the file is damaged. Choose "More
+info", then "Run anyway", and only after the checksum below matches. An official
+Nod release from n8n does not come from this project, so compare the file name,
+the version and the checksum with this page before you install.
+
+## Configure
+
+- **Telegram:** open Channels → Telegram. After pairing, enter the allowed group
+  IDs, the allowed senders (`*` for all members, or comma-separated user IDs)
+  and the bot names for mentions (for example `@your_bot, yourbot`).
+- **Workspace:** open Settings → Preferences → Workspace resources. Set memory
+  (2–12 GiB) and CPUs (1–16), then Apply. Default resets the fields to 2 GiB and
+  2 CPUs.
+
+## Verify the download
+
+`SHA256SUMS` lists the installer and the runtime archive. Check both before
+installing:
+
+```powershell
+Get-FileHash .\nod-Setup-x64.exe -Algorithm SHA256
+Get-FileHash .\nod-Runtime-win32-x64.tar.gz -Algorithm SHA256
+```
+
+Compare each hash with the matching line in `SHA256SUMS`. If a hash differs, do
+not run the file and download it again.
+
+## License and attribution
+
+Nod is licensed under the Apache License 2.0. This build includes the original
+`LICENSE` and `NOTICE` plus a note about the modifications and the third-party
+attributions that ship with Nod.
+
+Modified source: https://github.com/rainman74/nod/tree/release
+
+## No warranty
+
+The build is provided as-is, without warranty or support. See the Apache
+License 2.0 for the terms.
