@@ -107,6 +107,18 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
         <Button type="submit" size="sm" disabled={native.busy || !valid}>
           Apply
         </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={native.busy}
+          onClick={() => {
+            setMemory(String(native.settings?.workspaceMemoryDefault ?? 12));
+            setCpus(String(native.settings?.workspaceCpusDefault ?? 6));
+          }}
+        >
+          Default
+        </Button>
       </div>
       <p className="field-hint">
         Applies immediately by restarting the private computer. 2–12 GiB and 1–16 CPUs.

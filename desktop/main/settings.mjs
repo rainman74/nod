@@ -277,6 +277,8 @@ export function createSettingsStore(path, encryption, platform = process.platfor
       zoomFactor: value.zoomFactor ?? 1,
       workspaceMemory: value.workspaceMemory ?? (platform === 'win32' ? 12 : 2),
       workspaceCpus: value.workspaceCpus ?? (platform === 'win32' ? 6 : 2),
+      workspaceMemoryDefault: platform === 'win32' ? 12 : 2,
+      workspaceCpusDefault: platform === 'win32' ? 6 : 2,
       ...(value.serverUrl ? { serverUrl: value.serverUrl } : {}),
       ...(value.welcome ? { welcome: { ...value.welcome } } : {}),
       onboardingPreferenceStep:
