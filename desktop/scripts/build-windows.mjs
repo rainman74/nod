@@ -90,7 +90,7 @@ await run(
 );
 console.log('Windows transport built.');
 configuration.version = process.env.NOD_DESKTOP_VERSION || configuration.version;
-if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(configuration.version))
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/.test(configuration.version))
   throw new Error('The Windows release version is invalid.');
 manifest.releaseTag = `nod-v${configuration.version}`;
 const electronVersion = configuration.devDependencies.electron;
