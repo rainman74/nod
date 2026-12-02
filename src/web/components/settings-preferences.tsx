@@ -50,8 +50,8 @@ const regionLabels = {
 const fontSizeSteps = [0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSettings> }) {
-  const [memory, setMemory] = useState(String(native.settings?.workspaceMemory ?? 12));
-  const [cpus, setCpus] = useState(String(native.settings?.workspaceCpus ?? 6));
+  const [memory, setMemory] = useState(String(native.settings?.workspaceMemory ?? 2));
+  const [cpus, setCpus] = useState(String(native.settings?.workspaceCpus ?? 2));
   useEffect(() => {
     if (!native.settings) return;
     setMemory(String(native.settings.workspaceMemory));
@@ -113,8 +113,8 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
           variant="ghost"
           disabled={native.busy}
           onClick={() => {
-            setMemory(String(native.settings?.workspaceMemoryDefault ?? 12));
-            setCpus(String(native.settings?.workspaceCpusDefault ?? 6));
+            setMemory(String(native.settings?.workspaceMemoryDefault ?? 2));
+            setCpus(String(native.settings?.workspaceCpusDefault ?? 2));
           }}
         >
           Default
