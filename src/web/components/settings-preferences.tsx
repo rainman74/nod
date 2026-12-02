@@ -58,12 +58,16 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
     setCpus(String(native.settings.workspaceCpus));
   }, [native.settings]);
   function apply() {
-    const memoryValue = Number(memory);
-    const cpuValue = Number(cpus);
-    if (!Number.isInteger(memoryValue) || memoryValue < 2 || memoryValue > 12) return;
-    if (!Number.isInteger(cpuValue) || cpuValue < 1 || cpuValue > 16) return;
-    void native.save({ workspaceMemory: memoryValue, workspaceCpus: cpuValue }).catch(() => {});
+    if (!valid) return;
+    void native.save({ workspaceMemory: Number(memory), workspaceCpus: Number(cpus) }).catch(() => {});
   }
+  const valid =
+    Number.isInteger(Number(memory)) &&
+    Number(memory) >= 2 &&
+    Number(memory) <= 12 &&
+    Number.isInteger(Number(cpus)) &&
+    Number(cpus) >= 1 &&
+    Number(cpus) <= 16;
   return (
     <form
       className="account-preference-row"
@@ -78,9 +82,12 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
           type="number"
           min={2}
           max={12}
+          step={1}
+          required
           value={memory}
           disabled={native.busy}
           aria-label="Workspace memory in GiB"
+          aria-invalid={!valid}
           onChange={(event) => setMemory(event.target.value)}
         />
         <span>GiB</span>
@@ -88,19 +95,23 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
           type="number"
           min={1}
           max={16}
+          step={1}
+          required
           value={cpus}
           disabled={native.busy}
           aria-label="Workspace CPUs"
+          aria-invalid={!valid}
           onChange={(event) => setCpus(event.target.value)}
         />
         <span>CPUs</span>
-        <Button type="submit" size="sm" disabled={native.busy}>
+        <Button type="submit" size="sm" disabled={native.busy || !valid}>
           Apply
         </Button>
       </div>
       <p className="field-hint">
         Applies immediately by restarting the private computer. 2–12 GiB and 1–16 CPUs.
       </p>
+      {!valid && <p className="field-hint">Enter 2–12 GiB and 1–16 whole numbers.</p>}
     </form>
   );
 }
