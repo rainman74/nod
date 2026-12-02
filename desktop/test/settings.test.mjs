@@ -9078,70 +9078,16 @@ test('ShipIt waiting preserves staged restart intent through later state changes
     });
 });
 
-test('automatic update checks retry failures sooner and return to the normal interval', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-  const powerMonitor = new EventEmitter();
-  let calls = 0;
-  let failures = 3;
-  const stop = startDesktopUpdateChecks({
-    powerMonitor,
-    interval: 60_000,
-    retry: 5,
-    check: async () => {
-      calls++;
-      if (failures-- > 0) throw new Error('Desktop updates are unavailable.');
-    },
-  });
-  t.after(stop);
-  const settle = () => new Promise((resolve) => setImmediate(resolve));
-  await settle();
-  for (const [wait, expected] of [
-    [4, 1],
-    [1, 2],
-    [9, 2],
-    [1, 3],
-    [19, 3],
-    [1, 4],
-    [59_999, 4],
-    [1, 5],
-  ]) {
-    t.mock.timers.tick(wait);
-    await settle();
-    assert.equal(calls, expected);
-  }
+test('automatic update checks stay off and never run a check', async () => {
+  const stopChecks = startDesktopUpdateChecks();
+  assert.equal(typeof stopChecks, 'function');
+  stopChecks();
+  let called = false;
+  const stopWithOptions = startDesktopUpdateChecks({ check: async () => (called = true) });
+  stopWithOptions();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(called, false);
 });
-
-test('a start during a Mac update install waits fifteen minutes even with a shorter failure retry', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-  const powerMonitor = new EventEmitter();
-  let calls = 0;
-  const stop = startDesktopUpdateChecks({
-    powerMonitor,
-    defer: true,
-    interval: 60_000,
-    retry: 5,
-    check: async () => {
-      calls++;
-    },
-  });
-  t.after(stop);
-  const settle = () => new Promise((resolve) => setImmediate(resolve));
-  await settle();
-  powerMonitor.emit('resume');
-  t.mock.timers.tick(15 * 60_000 - 1);
-  await settle();
-  assert.equal(calls, 0);
-  t.mock.timers.tick(1);
-  await settle();
-  assert.equal(calls, 1);
-  t.mock.timers.tick(59_999);
-  await settle();
-  assert.equal(calls, 1);
-  t.mock.timers.tick(1);
-  await settle();
-  assert.equal(calls, 2);
-});
-
 test('first installation resolves its exact published runtime without a newer app and rejects changed identities', async () => {
   for (const sourceUrl of [undefined, 'https://updates.example.invalid/nod-desktop']) {
     const f = updateReleaseFixture(sourceUrl);
@@ -12436,47 +12382,6 @@ test('Windows update failures keep partial bytes and never check or run an incom
       await assert.rejects(stat(path), { code: 'ENOENT' });
     else assert.equal((await stat(path)).size, 7);
   }
-});
-
-test('background checks cap the retry wait and retry on wake after a failure', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-  const powerMonitor = new EventEmitter();
-  const settle = () => new Promise((resolve) => setImmediate(resolve));
-  let calls = 0;
-  let fail = true;
-  const stop = startDesktopUpdateChecks({
-    powerMonitor,
-    check: async () => {
-      calls++;
-      if (fail) throw new Error('Synthetic offline check');
-    },
-  });
-  t.after(stop);
-  await settle();
-  assert.equal(calls, 1);
-  powerMonitor.emit('resume');
-  await settle();
-  assert.equal(calls, 2);
-  for (const delay of [120_000, 240_000, 480_000, 900_000, 900_000]) {
-    const before = calls;
-    t.mock.timers.tick(delay - 1);
-    await settle();
-    assert.equal(calls, before);
-    t.mock.timers.tick(1);
-    await settle();
-    assert.equal(calls, before + 1);
-  }
-  fail = false;
-  powerMonitor.emit('resume');
-  await settle();
-  const before = calls;
-  powerMonitor.emit('resume');
-  t.mock.timers.tick(6 * 60 * 60_000 - 1);
-  await settle();
-  assert.equal(calls, before);
-  t.mock.timers.tick(1);
-  await settle();
-  assert.equal(calls, before + 1);
 });
 
 test('startup bug reports open without the engine and refuse other renderer frames', async (t) => {
