@@ -2388,19 +2388,8 @@ async function showKeptOnNotice() {
   notification.show();
 }
 
-async function updateWhenIdle(current) {
+async function updateWhenIdle() {
   return;
-  if (!updates?.ready || quitting || checkingUpdates || macInstallerBusy || openWindow()) return;
-  if (
-    !remoteConnection &&
-    (!current ||
-      current.running.length ||
-      (current.next && current.next.at.getTime() - Date.now() < 15 * 60_000))
-  )
-    return;
-  void updateEvent('idle-restart', { version: updates.ready.version });
-  await rememberState(undefined, true);
-  await quit(installUpdate, undefined, true);
 }
 
 async function stopEngine() {
