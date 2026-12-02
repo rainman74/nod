@@ -66,7 +66,12 @@ function telegramAccessInput(input: unknown) {
   const groupIds = [...new Set(list(parsed.data.groupIds))];
   const userIds = [...new Set(list(parsed.data.userIds))];
   const botUsernames = [
-    ...new Set(list(parsed.data.botUsernames).map((name) => name.replace(/^@/, '').toLowerCase())),
+    ...new Map(
+      list(parsed.data.botUsernames).map((name) => {
+        const clean = name.replace(/^@/, '');
+        return [clean.toLowerCase(), clean] as const;
+      }),
+    ).values(),
   ];
   if (
     groupIds.length > 100 ||
@@ -74,7 +79,7 @@ function telegramAccessInput(input: unknown) {
     botUsernames.length > 20 ||
     groupIds.some((id) => !/^-?\d{1,20}$/.test(id)) ||
     userIds.some((id) => !/^(?:\*|\d{1,20})$/.test(id)) ||
-    botUsernames.some((name) => !/^[a-z0-9_]{3,64}$/.test(name))
+    botUsernames.some((name) => !/^[a-z0-9_]{3,64}$/i.test(name))
   )
     throw new ChannelSetupFailure('invalid_input');
   return {
@@ -150,12 +155,18 @@ const summarySchema = z.object({
     .regex(/^[A-Za-z0-9_]{1,64}$/)
     .optional(),
   allowedUserId: z.string().regex(telegramUserId).optional(),
-  groupIds: z.array(z.string().regex(/^-?\d{1,20}$/)).max(100).optional(),
+  groupIds: z
+    .array(z.string().regex(/^-?\d{1,20}$/))
+    .max(100)
+    .optional(),
   userIds: z
     .array(z.string().regex(/^(?:\*|\d{1,20})$/))
     .max(100)
     .optional(),
-  botUsernames: z.array(z.string().regex(/^[a-z0-9_]{3,64}$/)).max(20).optional(),
+  botUsernames: z
+    .array(z.string().regex(/^[A-Za-z0-9_]{3,64}$/))
+    .max(20)
+    .optional(),
   pairingExpiresAt: z.iso.datetime().optional(),
 });
 const pairingSender = {
