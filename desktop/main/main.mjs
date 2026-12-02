@@ -2481,7 +2481,15 @@ async function transferWelcome() {
 async function saveRendererSettings(event, value) {
   if (!isSetup(event) && !isEngine(event)) throw new Error('This action is unavailable.');
   if (quitting) throw new Error('Nod is closing.');
-  const allowed = ['theme', 'notifications', 'notificationSound', 'launchAtLogin', 'keepAwake'];
+  const allowed = [
+    'theme',
+    'notifications',
+    'notificationSound',
+    'launchAtLogin',
+    'keepAwake',
+    'workspaceMemory',
+    'workspaceCpus',
+  ];
   if (isEngine(event) && value?.onboardingCompleted === true && Object.keys(value).length === 1) {
     if (!remoteConnection) await reconcileLocalSetup(true);
     else if (!(await accountSetupComplete()))
