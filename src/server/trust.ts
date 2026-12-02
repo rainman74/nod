@@ -68,7 +68,7 @@ export function createTrust(options: {
   }
   async function telegramOwnerId() {
     const { rows } = await pool.query<{ allowed_user_id: string | null }>(
-      "SELECT summary->>'allowedUserId' AS allowed_user_id FROM channel_settings WHERE owner_id=`$1 AND provider='telegram'",
+      "SELECT summary->>'allowedUserId' AS allowed_user_id FROM channel_settings WHERE owner_id=$1 AND provider='telegram'",
       [ownerId],
     );
     return rows[0]?.allowed_user_id ?? undefined;
