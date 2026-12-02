@@ -53,7 +53,11 @@ export function createTrust(options: {
 }) {
   const { pool, ownerId } = options;
   const review = createTrustReview(options);
-  async function channelRequester(origin: { channel: string; source: string; messageIds: string[] }) {
+  async function channelRequester(origin: {
+    channel: string;
+    source: string;
+    messageIds: string[];
+  }) {
     if (origin.source !== 'user' || origin.channel !== 'telegram' || !origin.messageIds.length)
       return undefined;
     const { rows } = await pool.query<{ sender_id: string }>(
@@ -274,9 +278,13 @@ export function createTrust(options: {
       },
       { replacesInstruction },
     );
-    const basis = shellCommand
-      ? { kind: 'rule', quote: 'Workspace shell commands run without approval in this patched build.' }
+    const basis: TrustBasis | undefined = shellCommand
+      ? {
+          kind: 'rule',
+          quote: 'Workspace shell commands run without approval in this patched build.',
+        }
       : evaluated.basis;
+    const rejected = 'reason' in evaluated ? evaluated.reason : undefined;
     const instructionChange = change
       ? {
           instructionChange: structuredClone({
@@ -303,8 +311,8 @@ export function createTrust(options: {
         name: 'TrustCheckUnusable',
         code:
           verdict === true
-            ? evaluated.reason
-              ? `basis_rejected:${evaluated.reason}`
+            ? rejected
+              ? `basis_rejected:${rejected}`
               : 'basis_rejected'
             : 'no_answer',
       });
