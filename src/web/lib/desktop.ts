@@ -10,6 +10,8 @@ export type DesktopPreferences = {
   keepAwake: boolean;
   workspaceMemory: number;
   workspaceCpus: number;
+  workspaceMemoryDefault: number;
+  workspaceCpusDefault: number;
 };
 
 export type DesktopSettings = DesktopPreferences;
