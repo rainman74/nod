@@ -134,6 +134,14 @@ export function createSettingsStore(path, encryption, platform = process.platfor
           (!Number.isFinite(value.zoomFactor) ||
             value.zoomFactor < 0.25 ||
             value.zoomFactor > 5)) ||
+        (value.workspaceMemory !== undefined &&
+          (!Number.isInteger(value.workspaceMemory) ||
+            value.workspaceMemory < 2 ||
+            value.workspaceMemory > 12)) ||
+        (value.workspaceCpus !== undefined &&
+          (!Number.isInteger(value.workspaceCpus) ||
+            value.workspaceCpus < 1 ||
+            value.workspaceCpus > 16)) ||
         (value.computerDirectory !== undefined &&
           (typeof value.computerDirectory !== 'string' ||
             value.computerDirectory.length > 4096 ||
@@ -267,6 +275,8 @@ export function createSettingsStore(path, encryption, platform = process.platfor
       keepAwake: value.keepAwake ?? true,
       theme: value.theme,
       zoomFactor: value.zoomFactor ?? 1,
+      workspaceMemory: value.workspaceMemory ?? (platform === 'win32' ? 12 : 2),
+      workspaceCpus: value.workspaceCpus ?? (platform === 'win32' ? 6 : 2),
       ...(value.serverUrl ? { serverUrl: value.serverUrl } : {}),
       ...(value.welcome ? { welcome: { ...value.welcome } } : {}),
       onboardingPreferenceStep:
@@ -345,6 +355,8 @@ export function createSettingsStore(path, encryption, platform = process.platfor
                 'theme',
                 'zoomFactor',
                 'computerDirectory',
+                'workspaceMemory',
+                'workspaceCpus',
                 ...preferenceFields,
                 'notificationSound',
                 'keepAwake',
@@ -410,6 +422,24 @@ export function createSettingsStore(path, encryption, platform = process.platfor
           if (input.onboardingPreferenceStep !== 'complete')
             throw new Error('Choose your desktop preference before continuing.');
           value.onboardingPreferenceStep = input.onboardingPreferenceStep;
+        }
+        if (input.workspaceMemory !== undefined) {
+          if (
+            !Number.isInteger(input.workspaceMemory) ||
+            input.workspaceMemory < 2 ||
+            input.workspaceMemory > 12
+          )
+            throw new Error('Choose between 2 and 12 GiB for the workspace.');
+          value.workspaceMemory = input.workspaceMemory;
+        }
+        if (input.workspaceCpus !== undefined) {
+          if (
+            !Number.isInteger(input.workspaceCpus) ||
+            input.workspaceCpus < 1 ||
+            input.workspaceCpus > 16
+          )
+            throw new Error('Choose between 1 and 16 CPUs for the workspace.');
+          value.workspaceCpus = input.workspaceCpus;
         }
         if (value.onboardingPreferenceStep === 'complete') delete value.welcome;
         await write(value);
