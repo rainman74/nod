@@ -2555,7 +2555,7 @@ async function saveRendererSettings(event, value) {
   const confirmNotifications = value.notifications === true && !preferences.notifications;
   applyPreferences(saved);
   if (value.workspaceMemory !== undefined || value.workspaceCpus !== undefined) {
-    process.env.NOD_WORKSPACE_MEMORY = String(saved.workspaceMemory);
+    process.env.NOD_WORKSPACE_MEMORY = `${saved.workspaceMemory}g`;
     process.env.NOD_WORKSPACE_CPUS = String(saved.workspaceCpus);
     void lifecycle.restartComputer().catch((error) => {
       void writeDiagnostic(`Restarting the workspace failed. ${error.message}`).catch(() => {});
@@ -3609,7 +3609,7 @@ async function prepare(options = {}) {
     if (quitting) return status;
     if (status.unlockingKeys) update({ unlockingKeys: false });
     const runtimeSettings = await settings.get();
-    process.env.NOD_WORKSPACE_MEMORY = String(runtimeSettings.workspaceMemory);
+    process.env.NOD_WORKSPACE_MEMORY = `${runtimeSettings.workspaceMemory}g`;
     process.env.NOD_WORKSPACE_CPUS = String(runtimeSettings.workspaceCpus);
     if (connection) return startRemote(connection);
     update({
