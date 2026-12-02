@@ -881,9 +881,9 @@ exec "$docker" "$@"
         '--pids-limit',
         '1024',
         '--memory',
-        process.platform === 'win32' ? '12g' : '2g',
+        process.env.NOD_WORKSPACE_MEMORY || (process.platform === 'win32' ? '12g' : '2g'),
         '--cpus',
-        process.platform === 'win32' ? '6' : '2',
+        process.env.NOD_WORKSPACE_CPUS || (process.platform === 'win32' ? '6' : '2'),
         ...(process.platform === 'win32'
           ? [
               '--device',

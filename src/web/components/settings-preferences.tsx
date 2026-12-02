@@ -5,7 +5,7 @@ import type { HourCycle } from '../../shared/contracts';
 import type { AccountControls } from './account-menu';
 import type { useDesktopSettings } from './desktop-settings';
 import { Check, Minus, Monitor, Moon, Plus, Sun } from './icons';
-import { Button, Loading, Notice, Switch } from './ui';
+import { Button, Input, Loading, Notice, Switch } from './ui';
 import { SearchPicker } from './search-picker';
 import { TimeZonePicker } from './time-zone-picker';
 import { TimePicker } from './time-picker';
@@ -48,6 +48,62 @@ const regionLabels = {
   empty: 'No regions found.',
 };
 const fontSizeSteps = [0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+
+function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSettings> }) {
+  const [memory, setMemory] = useState(String(native.settings?.workspaceMemory ?? 12));
+  const [cpus, setCpus] = useState(String(native.settings?.workspaceCpus ?? 6));
+  useEffect(() => {
+    if (!native.settings) return;
+    setMemory(String(native.settings.workspaceMemory));
+    setCpus(String(native.settings.workspaceCpus));
+  }, [native.settings]);
+  function apply() {
+    const memoryValue = Number(memory);
+    const cpuValue = Number(cpus);
+    if (!Number.isInteger(memoryValue) || memoryValue < 2 || memoryValue > 12) return;
+    if (!Number.isInteger(cpuValue) || cpuValue < 1 || cpuValue > 16) return;
+    void native.save({ workspaceMemory: memoryValue, workspaceCpus: cpuValue }).catch(() => {});
+  }
+  return (
+    <form
+      className="account-preference-row"
+      onSubmit={(event) => {
+        event.preventDefault();
+        apply();
+      }}
+    >
+      <span>Workspace resources</span>
+      <div className="account-font-size-actions">
+        <Input
+          type="number"
+          min={2}
+          max={12}
+          value={memory}
+          disabled={native.busy}
+          aria-label="Workspace memory in GiB"
+          onChange={(event) => setMemory(event.target.value)}
+        />
+        <span>GiB</span>
+        <Input
+          type="number"
+          min={1}
+          max={16}
+          value={cpus}
+          disabled={native.busy}
+          aria-label="Workspace CPUs"
+          onChange={(event) => setCpus(event.target.value)}
+        />
+        <span>CPUs</span>
+        <Button type="submit" size="sm" disabled={native.busy}>
+          Apply
+        </Button>
+      </div>
+      <p className="field-hint">
+        Applies immediately by restarting the private computer. 2–12 GiB and 1–16 CPUs.
+      </p>
+    </form>
+  );
+}
 
 function ThemePreview({ theme }: { theme: AccountTheme }) {
   return (
@@ -396,6 +452,7 @@ export function GeneralPreferences({
                 Schedules and phone messages keep working. The screen still turns off, and closing
                 the lid still sleeps.
               </p>
+              <WorkspaceResources native={native} />
             </>
           )}
         </section>
