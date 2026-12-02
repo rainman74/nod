@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ChannelSetupSummary } from '../../shared/contracts.ts';
 import { Button, Field, Input, Notice } from './ui';
 
@@ -17,25 +17,12 @@ export function TelegramAccess({
   const [userIds, setUserIds] = useState((setup?.userIds ?? []).join(', '));
   const [botUsernames, setBotUsernames] = useState((setup?.botUsernames ?? []).join(', '));
 
-  useEffect(() => {
-    setGroupIds((setup?.groupIds ?? []).join(', '));
-    setUserIds((setup?.userIds ?? []).join(', '));
-    setBotUsernames((setup?.botUsernames ?? []).join(', '));
-  }, [setup]);
-
   return (
-    <form
-      className="telegram-access"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (busy) return;
-        onSave({ access: { groupIds, userIds, botUsernames } });
-      }}
-    >
+    <div className="telegram-access">
       <h3>Groups</h3>
       <p>
-        These settings apply to groups only. Private chats stay with the owner, and only
-        addressed messages reach Nod.
+        These settings apply to groups only. Private chats stay with the owner, and only addressed
+        messages reach Nod.
       </p>
       <Field label="Allowed group ids">
         <Input
@@ -62,13 +49,17 @@ export function TelegramAccess({
         />
       </Field>
       <p>
-        Use <code>*</code> for every member of the allowed groups. Bot names can be written
-        with or without <code>@</code>, separated by commas.
+        Use <code>*</code> for every member of the allowed groups. Bot names can be written with or
+        without <code>@</code>, separated by commas.
       </p>
       {error && <Notice>{error}</Notice>}
-      <Button type="submit" disabled={busy}>
+      <Button
+        type="button"
+        disabled={busy}
+        onClick={() => onSave({ access: { groupIds, userIds, botUsernames } })}
+      >
         {busy ? 'Saving…' : 'Save group access'}
       </Button>
-    </form>
+    </div>
   );
 }
