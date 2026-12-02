@@ -768,6 +768,17 @@ export const toolDefinitions = {
     }),
     true,
   ),
+  telegram: defineTool(
+    'telegram',
+    'Withdraw one of Nod’s own messages in this Telegram chat. Only the owner can use it, and only in a Telegram conversation. delete {} removes the most recent message Nod sent here; delete {messageId} removes that message instead. Nod cannot withdraw a message that is older than 48 hours, a message of another person in a private chat, or one in a group where Nod is not an administrator. Report the error as it is; never claim the message was removed when the call failed.',
+    Type.Object(
+      {
+        action: Type.Literal('delete'),
+        messageId: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+      },
+      { additionalProperties: false },
+    ),
+  ),
   nod: defineTool(
     'nod',
     "Nod's own docs, schedules, models, usage, chat apps, limits, prepared work and bug reports. Read current values before a change. Change only the requested fields.\ndocs_search {query} searches Nod's shipped documentation with English keywords and returns sections with source links; docs_read {id,offset?} reads one, following nextOffset. Docs describe the shipped build, not live settings.\nprepared_list {id?|query?} reads complete prepared work and sources; {} lists it. Read before acting and show its draft when asked. prepared_update {id,action,minutes?} records an owner request to snooze, handle, dismiss, or give useful/not_useful feedback.\nmodels_get {} lists models with prices per 1M tokens, the light model, and which work uses its own model. model_select {scope?,id?,connectionId,modelId,effort?} or {scope,id?,use} chooses the model for the next turn of that work: scope chat (default; when the owner talks to you), schedules, background (work you start on your own), or one schedule or task with id. use:light picks the light model of that connection for schedules or background; use:same returns the work to its default. Change a model only when the owner asks; the result has its 30-day cost effect. Model connections need private Settings sign-in.\nschedule_list {} reads current schedules; use it before saying none is active or will act on a file. schedule_create {title,prompt,timeZone,kind:once|recurring,cron?,runAt?,baselineObservation?,watch?,model?}: recurring needs a five-field cron, once a future runAt with offset; baselineObservation is {status:verified,sourceUrl,value,summary}; watch lists manage_apps connectionIds whose changes alone make a run useful; model {connectionId,modelId,effort} only when the owner asks for one. schedule_update {id,...changed fields,enabled?,watch?|null}. schedule_pause {id} disables a schedule without deleting it. After pausing a schedule that was active, Scheduled labels it Paused and it can be resumed; a completed one-time schedule retains its last-run status. schedule_record_observation {status,sourceUrl,value,summary} records a scheduled check; value is null when unavailable.\nusage_get {} reads spend and recent activity; planUsd is ChatGPT plan usage at API prices, not charged; unpriced usage has no price in Nod and is not counted. usage_get {from,to?} (YYYY-MM-DD, owner time, to defaults to from) lists what Nod did on those days: each request or run with its actions in apps, websites, local files and Nod settings, the owner words that allowed each, and sign-ins and card submissions. Answer what you did only from this list; complete false means it was cut, so narrow the days. channels_get {} reads Telegram and WhatsApp: whether each is connected, its error, and when the owner last wrote from it. Read it before saying a chat app works or doesn't. limits_update {monthlyUsd?,taskUsd?,preparationUsd?} changes requested limits; values are at least 1 USD. Only monthlyUsd and taskUsd accept null to remove the limit.\nbug_report_draft {summary} shows the owner a bug report for the Nod team with a Send report button: write what they were doing, what went wrong and any error, in their language, without secrets. bug_report_send {} sends the draft the owner replied to, or the latest unsent one, as text only, and only after they reply to send it.",
@@ -1747,6 +1758,20 @@ export function nodTools(
       if (typeof name !== 'string') throw new Error('The app did not provide a sign-in link.');
       return link(url, message);
     }),
+    ...(context.deleteChannelMessage
+      ? [
+          bind(toolDefinitions.telegram, async (p) => {
+            const result = await context.deleteChannelMessage!(
+              p.messageId === undefined ? {} : { messageId: p.messageId },
+            );
+            if (result === 'unsupported')
+              throw new Error(
+                'This chat cannot withdraw messages. Nod withdraws only its own Telegram messages.',
+              );
+            return 'Deleted.';
+          }),
+        ]
+      : []),
     bind(toolDefinitions.memory, async (p) => confirm(await context.manage(p.action, p.args))),
     {
       ...bind(toolDefinitions.nod, async (p) => {

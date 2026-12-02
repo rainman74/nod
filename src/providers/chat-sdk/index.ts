@@ -1057,6 +1057,23 @@ export function createChatSdkTransport(
       else await adapter.removeReaction(input.threadId, input.messageId, '');
       return 'sent';
     },
+    async delete(input) {
+      input.signal?.throwIfAborted();
+      if (
+        !channels.some(
+          (channel) =>
+            channel.id === input.channelId &&
+            channel.status === 'configured' &&
+            channel.accountId === input.accountId,
+        )
+      )
+        throw new Error('Channel is not configured.');
+      if (input.channelId !== 'telegram' || !telegram) return 'unsupported';
+      await bot.initialize();
+      input.signal?.throwIfAborted();
+      await telegram.deleteMessage(input.threadId, input.messageId);
+      return 'sent';
+    },
     async presence(input) {
       if (
         !channels.some(

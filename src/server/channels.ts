@@ -516,6 +516,71 @@ export async function createChannels(pool: Pool, options: ChannelOptions) {
     });
   }
 
+  async function sentMessage(
+    filter: { messageId: string } | { channel: string },
+    signal?: AbortSignal,
+  ) {
+    signal?.throwIfAborted();
+    const lookup =
+      'messageId' in filter
+        ? {
+            where: 'o.message_id=$1 AND m.owner_id=$2',
+            values: [filter.messageId, ownerId],
+            order: '',
+          }
+        : {
+            where: 'i.channel=$1 AND m.owner_id=$2',
+            values: [filter.channel, ownerId],
+            order: ' ORDER BY o.created_at DESC',
+          };
+    const row = (
+      await pool.query<{
+        provider: string;
+        account_id: string;
+        sender_id: string;
+        thread_id: string;
+        provider_message_id: string;
+      }>(
+        `SELECT i.provider,i.account_id,i.sender_id,i.thread_id,o.provider_message_id
+           FROM channel_outbox o
+           JOIN channel_inbox i ON i.source_id=o.source_id
+           JOIN messages m ON m.id=o.message_id
+          WHERE ${lookup.where} AND o.state='sent' AND o.provider_message_id IS NOT NULL
+          ${lookup.order} LIMIT 1`,
+        lookup.values,
+      )
+    ).rows[0];
+    if (!row || !row.thread_id) return undefined;
+    if (closed || replacing || !transport.delete || !permitted(row)) return undefined;
+    return {
+      channelId: row.provider,
+      accountId: row.account_id,
+      threadId: row.thread_id,
+      messageId: row.provider_message_id,
+    };
+  }
+
+  async function removeMessage(
+    input: { messageId?: string },
+    channel: string | undefined,
+    signal?: AbortSignal,
+  ) {
+    const target = input.messageId
+      ? await sentMessage({ messageId: input.messageId }, signal)
+      : channel
+        ? await sentMessage({ channel }, signal)
+        : undefined;
+    if (!target || !transport.delete) return 'unsupported' as const;
+    signal?.throwIfAborted();
+    return transport.delete({
+      channelId: target.channelId,
+      accountId: target.accountId,
+      threadId: target.threadId,
+      messageId: target.messageId,
+      signal,
+    });
+  }
+
   function permitted(row: ChannelIdentity) {
     updateConfiguration();
     return channels.some(
@@ -2189,6 +2254,7 @@ export async function createChannels(pool: Pool, options: ChannelOptions) {
     ownerChannel,
     status,
     react,
+    removeMessage,
     async pairing() {
       if (closed || replacing || !transport.pairing) throw new Error('QR pairing is unavailable.');
       return transport.pairing();
