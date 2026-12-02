@@ -12,6 +12,8 @@ export type DesktopPreferences = {
   workspaceCpus: number;
   workspaceMemoryDefault: number;
   workspaceCpusDefault: number;
+  workspaceMemoryConfigured: boolean;
+  workspaceCpusConfigured: boolean;
 };
 
 export type DesktopSettings = DesktopPreferences;
@@ -72,8 +74,13 @@ export type DesktopUpdateStatus = {
 export type DesktopSettingsChange = Partial<
   Pick<
     DesktopPreferences,
-    'theme' | 'notifications' | 'notificationSound' | 'launchAtLogin' | 'keepAwake'
-      | 'workspaceMemory' | 'workspaceCpus'
+    | 'theme'
+    | 'notifications'
+    | 'notificationSound'
+    | 'launchAtLogin'
+    | 'keepAwake'
+    | 'workspaceMemory'
+    | 'workspaceCpus'
   >
 >;
 
