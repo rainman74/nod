@@ -8,6 +8,8 @@ export type DesktopPreferences = {
   notificationSound: boolean;
   launchAtLogin: boolean;
   keepAwake: boolean;
+  workspaceMemory: number;
+  workspaceCpus: number;
 };
 
 export type DesktopSettings = DesktopPreferences;
@@ -69,6 +71,7 @@ export type DesktopSettingsChange = Partial<
   Pick<
     DesktopPreferences,
     'theme' | 'notifications' | 'notificationSound' | 'launchAtLogin' | 'keepAwake'
+      | 'workspaceMemory' | 'workspaceCpus'
   >
 >;
 
