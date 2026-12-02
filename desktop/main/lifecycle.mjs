@@ -152,6 +152,17 @@ export function createDesktopLifecycle({
     return warming;
   }
 
+  async function restartComputer() {
+    checkOpen();
+    if (warming) await warming.catch(() => {});
+    if (runtime) {
+      const current = runtime;
+      runtime = undefined;
+      await current.close?.();
+    }
+    return computer({ retry: true });
+  }
+
   function serve(options) {
     checkOpen();
     if (serving) return serving;
@@ -247,6 +258,7 @@ export function createDesktopLifecycle({
     allowEngine: () => choose(),
     install,
     close,
+    restartComputer,
     get busy() {
       return Boolean(warming || serving || installing);
     },
