@@ -4188,6 +4188,8 @@ else {
                 'notificationSound',
                 'launchAtLogin',
                 'keepAwake',
+                'workspaceMemory',
+                'workspaceCpus',
               ].includes(key),
           )
         )
