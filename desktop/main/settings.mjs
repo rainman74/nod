@@ -279,6 +279,8 @@ export function createSettingsStore(path, encryption, platform = process.platfor
       workspaceCpus: value.workspaceCpus ?? 2,
       workspaceMemoryDefault: 2,
       workspaceCpusDefault: 2,
+      workspaceMemoryConfigured: value.workspaceMemory !== undefined,
+      workspaceCpusConfigured: value.workspaceCpus !== undefined,
       ...(value.serverUrl ? { serverUrl: value.serverUrl } : {}),
       ...(value.welcome ? { welcome: { ...value.welcome } } : {}),
       onboardingPreferenceStep:
