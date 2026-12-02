@@ -50,41 +50,47 @@ const regionLabels = {
 const fontSizeSteps = [0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSettings> }) {
-  const [memory, setMemory] = useState(String(native.settings?.workspaceMemory ?? 2));
-  const [cpus, setCpus] = useState(String(native.settings?.workspaceCpus ?? 2));
+  const defaultMemory = native.settings?.workspaceMemoryDefault ?? 2;
+  const defaultCpus = native.settings?.workspaceCpusDefault ?? 2;
+  const [memory, setMemory] = useState('');
+  const [cpus, setCpus] = useState('');
   useEffect(() => {
     if (!native.settings) return;
-    setMemory(String(native.settings.workspaceMemory));
-    setCpus(String(native.settings.workspaceCpus));
+    setMemory(
+      native.settings.workspaceMemoryConfigured ? String(native.settings.workspaceMemory) : '',
+    );
+    setCpus(native.settings.workspaceCpusConfigured ? String(native.settings.workspaceCpus) : '');
   }, [native.settings]);
+  const memoryValue = memory.trim() === '' ? defaultMemory : Number(memory);
+  const cpuValue = cpus.trim() === '' ? defaultCpus : Number(cpus);
+  const valid =
+    Number.isInteger(memoryValue) &&
+    memoryValue >= 2 &&
+    memoryValue <= 12 &&
+    Number.isInteger(cpuValue) &&
+    cpuValue >= 1 &&
+    cpuValue <= 16;
   function apply() {
     if (!valid) return;
-    void native.save({ workspaceMemory: Number(memory), workspaceCpus: Number(cpus) }).catch(() => {});
+    void native.save({ workspaceMemory: memoryValue, workspaceCpus: cpuValue }).catch(() => {});
   }
-  const valid =
-    Number.isInteger(Number(memory)) &&
-    Number(memory) >= 2 &&
-    Number(memory) <= 12 &&
-    Number.isInteger(Number(cpus)) &&
-    Number(cpus) >= 1 &&
-    Number(cpus) <= 16;
   return (
     <form
-      className="account-preference-row"
+      className="account-resources"
       onSubmit={(event) => {
         event.preventDefault();
         apply();
       }}
     >
-      <span>Workspace resources</span>
-      <div className="account-font-size-actions">
+      <h3>Workspace resources</h3>
+      <div className="account-resource-row">
         <Input
           type="number"
           min={2}
           max={12}
           step={1}
-          required
           value={memory}
+          placeholder={String(defaultMemory)}
           disabled={native.busy}
           aria-label="Workspace memory in GiB"
           aria-invalid={!valid}
@@ -96,8 +102,8 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
           min={1}
           max={16}
           step={1}
-          required
           value={cpus}
+          placeholder={String(defaultCpus)}
           disabled={native.busy}
           aria-label="Workspace CPUs"
           aria-invalid={!valid}
@@ -113,15 +119,16 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
           variant="ghost"
           disabled={native.busy}
           onClick={() => {
-            setMemory(String(native.settings?.workspaceMemoryDefault ?? 2));
-            setCpus(String(native.settings?.workspaceCpusDefault ?? 2));
+            setMemory('');
+            setCpus('');
           }}
         >
           Default
         </Button>
       </div>
       <p className="field-hint">
-        Applies immediately by restarting the private computer. 2–12 GiB and 1–16 CPUs.
+        Applies immediately by restarting the private computer. Default {defaultMemory} GiB and{' '}
+        {defaultCpus} CPUs; allowed 2–12 GiB and 1–16 CPUs.
       </p>
       {!valid && <p className="field-hint">Enter 2–12 GiB and 1–16 whole numbers.</p>}
     </form>

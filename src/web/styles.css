@@ -2075,3 +2075,50 @@ input[type='range']:disabled {
   line-height: 1.5;
   text-align: center;
 }
+
+.account-resources {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+.account-resources h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+.account-resource-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-control);
+}
+.account-resource-row input {
+  width: 84px;
+}
+.account-resource-row input::placeholder,
+.telegram-access input::placeholder {
+  color: var(--muted-foreground);
+}
+.telegram-access {
+  display: grid;
+  gap: 12px;
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+.telegram-access > h3 {
+  margin: 0;
+  font-size: var(--text-control);
+  font-weight: 500;
+  line-height: 1.5;
+}
+.telegram-access > p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-control);
+  line-height: 1.5;
+}
