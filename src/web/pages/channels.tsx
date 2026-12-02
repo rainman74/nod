@@ -13,6 +13,7 @@ import {
 } from '../components/icons';
 import { IntegrationCard } from '../components/integration-card';
 import { TelegramLink, TelegramSetup } from '../components/telegram-setup';
+import { TelegramAccess } from '../components/telegram-access';
 import { WhatsAppSetup } from '../components/whatsapp-setup';
 import type { ChannelProvider, ChannelSetupSummary } from '../../shared/contracts';
 import { telegramState, useChannelSettings } from '../hooks/use-channel-settings';
@@ -756,6 +757,14 @@ export function Channels() {
                     )}
                   </div>
                 </div>
+              )}
+              {editing === 'telegram' && telegramStatus.paired && !telegramSetup?.managed && (
+                <TelegramAccess
+                  setup={telegramSetup}
+                  busy={busy}
+                  error={error}
+                  onSave={(body) => void save('telegram', body)}
+                />
               )}
               {editing === 'telegram' &&
                 !telegramSetup?.managed &&

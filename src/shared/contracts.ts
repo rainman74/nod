@@ -427,6 +427,9 @@ export interface ChannelSetupSummary {
   pairedUser?: string;
   pairedUsername?: string;
   allowedUserId?: string;
+  groupIds?: string[];
+  userIds?: string[];
+  botUsernames?: string[];
   pairingExpiresAt?: string;
 }
 export interface PaymentRequest {
