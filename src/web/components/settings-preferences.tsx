@@ -133,15 +133,6 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
           onClick={() => {
             setMemory('');
             setCpus('');
-            native
-              .save({ workspaceMemory: defaultMemory, workspaceCpus: defaultCpus })
-              .catch((cause: unknown) =>
-                setSaveError(
-                  cause instanceof Error
-                    ? cause.message
-                    : 'Could not restore the default resources.',
-                ),
-              );
           }}
         >
           Default
