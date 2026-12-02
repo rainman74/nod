@@ -55,12 +55,22 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
   const [memory, setMemory] = useState('');
   const [cpus, setCpus] = useState('');
   useEffect(() => {
-    if (!native.settings) return;
-    setMemory(
-      native.settings.workspaceMemoryConfigured ? String(native.settings.workspaceMemory) : '',
+    if (native.busy) return;
+    setMemory((current) =>
+      current.trim() !== ''
+        ? current
+        : native.settings?.workspaceMemoryConfigured
+          ? String(native.settings.workspaceMemory)
+          : '',
     );
-    setCpus(native.settings.workspaceCpusConfigured ? String(native.settings.workspaceCpus) : '');
-  }, [native.settings]);
+    setCpus((current) =>
+      current.trim() !== ''
+        ? current
+        : native.settings?.workspaceCpusConfigured
+          ? String(native.settings.workspaceCpus)
+          : '',
+    );
+  }, [native.settings, native.busy]);
   const memoryValue = memory.trim() === '' ? defaultMemory : Number(memory);
   const cpuValue = cpus.trim() === '' ? defaultCpus : Number(cpus);
   const valid =
@@ -123,6 +133,15 @@ function WorkspaceResources({ native }: { native: ReturnType<typeof useDesktopSe
           onClick={() => {
             setMemory('');
             setCpus('');
+            native
+              .save({ workspaceMemory: defaultMemory, workspaceCpus: defaultCpus })
+              .catch((cause: unknown) =>
+                setSaveError(
+                  cause instanceof Error
+                    ? cause.message
+                    : 'Could not restore the default resources.',
+                ),
+              );
           }}
         >
           Default
