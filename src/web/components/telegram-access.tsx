@@ -40,6 +40,10 @@ export function TelegramAccess({
           onChange={(event) => setUserIds(event.target.value)}
         />
       </Field>
+      <p>
+        Use <code>*</code> for every member of the allowed groups, or dedicated user ids separated
+        by commas.
+      </p>
       <Field label="Bot names for mentions">
         <Input
           value={botUsernames}
@@ -49,8 +53,7 @@ export function TelegramAccess({
         />
       </Field>
       <p>
-        Use <code>*</code> for every member of the allowed groups. Bot names can be written with or
-        without <code>@</code>, separated by commas.
+        Bot names can be written with or without <code>@</code>, separated by commas.
       </p>
       {error && <Notice>{error}</Notice>}
       <Button
