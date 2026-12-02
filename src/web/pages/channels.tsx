@@ -763,14 +763,6 @@ export function Channels() {
                   </div>
                 </div>
               )}
-              {editing === 'telegram' && telegramStatus.paired && !telegramSetup?.managed && (
-                <TelegramAccess
-                  setup={telegramSetup}
-                  busy={busy}
-                  error={error}
-                  onSave={(body) => void save('telegram', body)}
-                />
-              )}
               {editing === 'telegram' &&
                 !telegramSetup?.managed &&
                 (telegramStatus.waiting && pairingUrl ? (
@@ -788,6 +780,14 @@ export function Channels() {
                     Link another account
                   </Button>
                 ))}
+              {editing === 'telegram' && telegramStatus.paired && !telegramSetup?.managed && (
+                <TelegramAccess
+                  setup={telegramSetup}
+                  busy={busy}
+                  error={error}
+                  onSave={(body) => void save('telegram', body)}
+                />
+              )}
               {editing === 'telegram' && telegramUrl ? (
                 <TelegramChat key={telegramUrl} url={telegramUrl} />
               ) : editing === 'whatsapp' ? (
