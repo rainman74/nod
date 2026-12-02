@@ -306,6 +306,12 @@ let preferences = {
   notificationSound: false,
   launchAtLogin: false,
   keepAwake: true,
+  workspaceMemory: 2,
+  workspaceCpus: 2,
+  workspaceMemoryDefault: 2,
+  workspaceCpusDefault: 2,
+  workspaceMemoryConfigured: false,
+  workspaceCpusConfigured: false,
 };
 const displayedNotifications = new Set();
 let status = {
@@ -827,6 +833,12 @@ function applyPreferences(saved) {
     notificationSound: saved.notificationSound,
     launchAtLogin: saved.launchAtLogin,
     keepAwake: saved.keepAwake,
+    workspaceMemory: saved.workspaceMemory,
+    workspaceCpus: saved.workspaceCpus,
+    workspaceMemoryDefault: saved.workspaceMemoryDefault,
+    workspaceCpusDefault: saved.workspaceCpusDefault,
+    workspaceMemoryConfigured: saved.workspaceMemoryConfigured,
+    workspaceCpusConfigured: saved.workspaceCpusConfigured,
   };
   nativeTheme.themeSource = saved.theme;
   publishPreferences();
