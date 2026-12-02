@@ -138,6 +138,13 @@ export interface MessagingTransport {
     reaction: string | null;
     signal?: AbortSignal;
   }): Promise<'sent' | 'unsupported'>;
+  delete?(input: {
+    channelId: string;
+    accountId: string;
+    threadId: string;
+    messageId: string;
+    signal?: AbortSignal;
+  }): Promise<'sent' | 'unsupported'>;
   presence?(input: {
     channelId: string;
     accountId: string;

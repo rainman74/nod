@@ -2576,6 +2576,25 @@ async function initializeApplication(
       stoppedOutcomes: approvals.stoppedOutcomes,
       bindVerificationQuestion: chatVerification.bindQuestion,
       reactToMessage: reactions.react,
+      deleteChannelMessage: async (turn, input, signal) => {
+        if (!channels) return 'unsupported' as const;
+        const verdict = await trust.check(turn, 'NOD_telegram_delete', { ...input }, signal);
+        if (verdict.confirm)
+          throw Object.assign(
+            new Error(
+              'Only the owner can delete a Telegram message, and only after asking for it.',
+            ),
+            { refused: true },
+          );
+        const result = await channels.removeMessage(
+          input,
+          (await turnOrigin(turn.turnId))?.channel,
+          signal,
+        );
+        if (result === 'sent')
+          await ledger.action(turn.turnId, 'NOD_telegram_delete', verdict.basis);
+        return result;
+      },
       proactivity: proactivity.context,
       runTurn: async (context) => {
         const automaticWork =
