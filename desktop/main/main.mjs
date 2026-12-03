@@ -2790,22 +2790,6 @@ function waitForMacInstaller() {
   return waiting;
 }
 
-function updateMenuLabel() {
-  return macInstallerBusy
-    ? 'Waiting for update installer…'
-    : updatePhase === 'downloading' && updateProgress !== undefined
-      ? `Downloading update… ${updateProgress}%`
-      : {
-          checking: 'Checking for updates…',
-          preparing: 'Preparing update…',
-          downloading: 'Downloading update…',
-        }[updatePhase] || (updateFailure ? 'Update Failed. Try Again…' : 'Check for Updates…');
-}
-
-function restartMenuLabel() {
-  return updates?.ready ? `Restart to update to ${updates.ready.version}…` : 'Restart to update…';
-}
-
 function trayStatus() {
   if (remoteConnection) return 'Connected to your server';
   if (status.phase === 'error') return 'Nod needs attention';
@@ -2830,17 +2814,6 @@ function refreshTray() {
     { label: 'Open Nod', click: showEngine },
     { label: 'Settings…', click: () => showSettings() },
     { label: 'Report bug…', click: showFeedback },
-    {
-      label: updateMenuLabel(),
-      enabled: Boolean(updates) && !checkingUpdates && !macInstallerBusy,
-      click: () => void checkForUpdates(),
-    },
-    {
-      label: restartMenuLabel(),
-      visible: Boolean(updates?.ready),
-      enabled: Boolean(updates?.ready) && !checkingUpdates && !macInstallerBusy,
-      click: () => void checkForUpdates(true, true),
-    },
     ...(process.platform === 'win32'
       ? [{ label: 'Replay onboarding…', click: replayOnboarding }]
       : []),
@@ -2855,19 +2828,6 @@ function refreshTray() {
 
 function refreshUpdateMenu() {
   if (quitting) return;
-  const label = updateMenuLabel();
-  const item = Menu.getApplicationMenu?.()?.getMenuItemById('desktop-update');
-  if (item) {
-    item.label = label;
-    item.enabled = Boolean(updates) && !checkingUpdates && !macInstallerBusy;
-  }
-  const restartLabel = restartMenuLabel();
-  const restartItem = Menu.getApplicationMenu?.()?.getMenuItemById('desktop-restart');
-  if (restartItem) {
-    restartItem.label = restartLabel;
-    restartItem.visible = Boolean(updates?.ready);
-    restartItem.enabled = Boolean(updates?.ready) && !checkingUpdates && !macInstallerBusy;
-  }
   refreshTray();
   publishUpdateStatus();
 }
@@ -3932,19 +3892,6 @@ else {
               { role: 'about' },
               { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => showSettings() },
               { label: 'Report bug…', click: showFeedback },
-              {
-                id: 'desktop-update',
-                label: 'Check for Updates…',
-                enabled: Boolean(updates) && !macInstallerBusy,
-                click: () => void checkForUpdates(),
-              },
-              {
-                id: 'desktop-restart',
-                label: 'Restart to update…',
-                visible: false,
-                enabled: Boolean(updates?.ready) && !macInstallerBusy,
-                click: () => void checkForUpdates(true, true),
-              },
               { label: 'Replay onboarding…', click: replayOnboarding },
               {
                 id: 'remove-local-data',
