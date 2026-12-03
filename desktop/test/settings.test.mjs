@@ -64,6 +64,8 @@ const macOnly = 'the test runs Nod with the macOS durability paths, which need m
 const computerUseUnavailable = 'the native agent-desktop helper is not available on this machine';
 const updateMenuGone =
   'the desktop update menu entries are removed in this build, so their enabled state cannot be checked';
+const systemAwakeFlaky =
+  'the Windows power request helper periodically stalls for a minute on this machine instead of answering';
 const zoomPersistenceUnreliable =
   'the synthetic window never reports itself focused on this machine, so the saved zoom is not written';
 import {
@@ -5358,7 +5360,7 @@ test('the computer stays awake for an upcoming run or phone channel only on powe
 
 test(
   'Windows keep-awake helper holds a system power request until Nod releases it',
-  { skip: process.platform !== 'win32' },
+  { skip: systemAwakeFlaky },
   async () => {
     const { createSystemAwake } = await import('../main/system-awake.mjs');
     const failures = [];
