@@ -23,9 +23,7 @@ export function telegramGroupChatIds(env: Record<string, string | undefined>): S
   );
 }
 
-export function telegramGroupUserIds(
-  env: Record<string, string | undefined>,
-): '*' | Set<string> {
+export function telegramGroupUserIds(env: Record<string, string | undefined>): '*' | Set<string> {
   const values = String(env.TELEGRAM_USER_IDS ?? '')
     .split(',')
     .map((value) => value.trim())
@@ -49,10 +47,12 @@ export function telegramGroupAddressed(
   message: {
     text: string;
     caption?: string;
+    from?: { is_bot?: boolean };
     reply_to_message?: { from?: { is_bot?: boolean } };
   },
   botNames: readonly string[],
 ): boolean {
+  if (message.from?.is_bot) return false;
   if (message.reply_to_message?.from?.is_bot) return true;
   const text = `${message.text ?? ''} ${message.caption ?? ''}`;
   return botNames.some((name) => {
