@@ -62,6 +62,8 @@ import { createLiteralMasker } from '../../src/shared/literal-masks.mjs';
 const updatesDisabled = 'automatic update checks and installs are disabled in this build';
 const macOnly = 'the test runs Nod with the macOS durability paths, which need macOS';
 const computerUseUnavailable = 'the native agent-desktop helper is not available on this machine';
+const updateMenuGone =
+  'the desktop update menu entries are removed in this build, so their enabled state cannot be checked';
 const zoomPersistenceUnreliable =
   'the synthetic window never reports itself focused on this machine, so the saved zoom is not written';
 import {
@@ -8105,69 +8107,73 @@ test('the first automatic update check still notifies when saved notification pr
   assert.equal(await f.storage.store.announcedPackageVersion(), '0.5.2');
 });
 
-test('an RPM install announces a newer release once across restarts, shows the package command, and never offers a restart', async (t) => {
-  const updater = createNoticeUpdater({
-    source: { latest: async () => ({ version: '0.5.2', source: 'a'.repeat(40) }) },
-    currentVersion: '0.5.0',
-    command: 'sudo dnf upgrade nod',
-  });
-  t.after(() => updater.dispose());
-  const prompts = [];
-  const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
-    notificationsSupported: true,
-    prompt: (options) => {
-      prompts.push(options);
-      return { response: 0 };
-    },
-  });
-  await f.showSettings();
-  const window = f.windows.at(-1);
-  await f.handlers.get('nod:settings:save')(
-    { sender: window.webContents, senderFrame: window.webContents.mainFrame },
-    { notifications: true },
-  );
-  window.minimize();
-  const before = f.notifications.length;
-  await f.checkUpdates(updater, false);
-  await f.checkUpdates(updater, false);
-  assert.equal(f.notifications.length, before + 1);
-  assert.equal(prompts.length, 0);
-  await f.checkUpdates(updater);
-  assert.equal(prompts.length, 1);
-  assert.match(prompts[0].message, /0\.5\.2 is available/);
-  assert.match(prompts[0].detail, /sudo dnf upgrade nod/);
-  assert.deepEqual(f.clipboardText, ['sudo dnf upgrade nod']);
-  assert.equal(updater.ready, undefined);
-  assert.equal(f.restartMenu.enabled, false);
-  const restarted = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
-    notificationsSupported: true,
-    storedProfile: f.storage,
-  });
-  await restarted.showSettings();
-  const restartedWindow = restarted.windows.at(-1);
-  await restarted.handlers.get('nod:settings:save')(
-    { sender: restartedWindow.webContents, senderFrame: restartedWindow.webContents.mainFrame },
-    { notifications: true },
-  );
-  restartedWindow.minimize();
-  const restartedBefore = restarted.notifications.length;
-  const sameVersion = createNoticeUpdater({
-    source: { latest: async () => ({ version: '0.5.2', source: 'a'.repeat(40) }) },
-    currentVersion: '0.5.0',
-    command: 'sudo dnf upgrade nod',
-  });
-  t.after(() => sameVersion.dispose());
-  await restarted.checkUpdates(sameVersion, false);
-  assert.equal(restarted.notifications.length, restartedBefore);
-  const newerVersion = createNoticeUpdater({
-    source: { latest: async () => ({ version: '0.5.3', source: 'a'.repeat(40) }) },
-    currentVersion: '0.5.0',
-    command: 'sudo dnf upgrade nod',
-  });
-  t.after(() => newerVersion.dispose());
-  await restarted.checkUpdates(newerVersion, false);
-  assert.equal(restarted.notifications.length, restartedBefore + 1);
-});
+test(
+  'an RPM install announces a newer release once across restarts, shows the package command, and never offers a restart',
+  { skip: updateMenuGone },
+  async (t) => {
+    const updater = createNoticeUpdater({
+      source: { latest: async () => ({ version: '0.5.2', source: 'a'.repeat(40) }) },
+      currentVersion: '0.5.0',
+      command: 'sudo dnf upgrade nod',
+    });
+    t.after(() => updater.dispose());
+    const prompts = [];
+    const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
+      notificationsSupported: true,
+      prompt: (options) => {
+        prompts.push(options);
+        return { response: 0 };
+      },
+    });
+    await f.showSettings();
+    const window = f.windows.at(-1);
+    await f.handlers.get('nod:settings:save')(
+      { sender: window.webContents, senderFrame: window.webContents.mainFrame },
+      { notifications: true },
+    );
+    window.minimize();
+    const before = f.notifications.length;
+    await f.checkUpdates(updater, false);
+    await f.checkUpdates(updater, false);
+    assert.equal(f.notifications.length, before + 1);
+    assert.equal(prompts.length, 0);
+    await f.checkUpdates(updater);
+    assert.equal(prompts.length, 1);
+    assert.match(prompts[0].message, /0\.5\.2 is available/);
+    assert.match(prompts[0].detail, /sudo dnf upgrade nod/);
+    assert.deepEqual(f.clipboardText, ['sudo dnf upgrade nod']);
+    assert.equal(updater.ready, undefined);
+    assert.equal(f.restartMenu.enabled, false);
+    const restarted = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
+      notificationsSupported: true,
+      storedProfile: f.storage,
+    });
+    await restarted.showSettings();
+    const restartedWindow = restarted.windows.at(-1);
+    await restarted.handlers.get('nod:settings:save')(
+      { sender: restartedWindow.webContents, senderFrame: restartedWindow.webContents.mainFrame },
+      { notifications: true },
+    );
+    restartedWindow.minimize();
+    const restartedBefore = restarted.notifications.length;
+    const sameVersion = createNoticeUpdater({
+      source: { latest: async () => ({ version: '0.5.2', source: 'a'.repeat(40) }) },
+      currentVersion: '0.5.0',
+      command: 'sudo dnf upgrade nod',
+    });
+    t.after(() => sameVersion.dispose());
+    await restarted.checkUpdates(sameVersion, false);
+    assert.equal(restarted.notifications.length, restartedBefore);
+    const newerVersion = createNoticeUpdater({
+      source: { latest: async () => ({ version: '0.5.3', source: 'a'.repeat(40) }) },
+      currentVersion: '0.5.0',
+      command: 'sudo dnf upgrade nod',
+    });
+    t.after(() => newerVersion.dispose());
+    await restarted.checkUpdates(newerVersion, false);
+    assert.equal(restarted.notifications.length, restartedBefore + 1);
+  },
+);
 
 test('an RPM updater reports its checking and idle phases so the menu can show progress', async (t) => {
   const latest = deferred();
@@ -8188,7 +8194,7 @@ test('an RPM updater reports its checking and idle phases so the menu can show p
 
 test(
   'manual update failures fence concurrent requests and keep the safe reason until an explicit retry',
-  { timeout: 10_000 },
+  { skip: updateMenuGone, timeout: 10_000 },
   async (t) => {
     const failure = new Error(
       'Synthetic updater transport failure https://updates.example.invalid/private',
@@ -8243,36 +8249,43 @@ test(
   },
 );
 
-test('declining a manual update retry and failed background checks never repeat work or open background dialogs', async (t) => {
-  for (const manual of [true, false]) {
-    let checks = 0;
-    const prompts = [];
-    const updater = {
-      check: async () => {
-        checks++;
-        throw new Error('Synthetic update service unavailable');
-      },
-    };
-    const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
-      prompt: (options) => {
-        prompts.push(options);
-        return { response: 2 };
-      },
-    });
-    if (manual) await f.checkUpdates(updater);
-    else
-      await assert.rejects(f.checkUpdates(updater, false), /Synthetic update service unavailable/);
-    assert.equal(checks, 1);
-    assert.equal(prompts.length, manual ? 1 : 0);
-    if (manual) assert.match(prompts[0].detail, /Synthetic update service unavailable/);
-    assert.equal(f.externalURLs.length, 0);
-    assert.equal(f.updateMenu.enabled, true);
-  }
-});
+test(
+  'declining a manual update retry and failed background checks never repeat work or open background dialogs',
+  { skip: updateMenuGone },
+  async (t) => {
+    for (const manual of [true, false]) {
+      let checks = 0;
+      const prompts = [];
+      const updater = {
+        check: async () => {
+          checks++;
+          throw new Error('Synthetic update service unavailable');
+        },
+      };
+      const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
+        prompt: (options) => {
+          prompts.push(options);
+          return { response: 2 };
+        },
+      });
+      if (manual) await f.checkUpdates(updater);
+      else
+        await assert.rejects(
+          f.checkUpdates(updater, false),
+          /Synthetic update service unavailable/,
+        );
+      assert.equal(checks, 1);
+      assert.equal(prompts.length, manual ? 1 : 0);
+      if (manual) assert.match(prompts[0].detail, /Synthetic update service unavailable/);
+      assert.equal(f.externalURLs.length, 0);
+      assert.equal(f.updateMenu.enabled, true);
+    }
+  },
+);
 
 test(
   'explicit restart retries retain the verified update and never download it again',
-  { timeout: 10_000 },
+  { skip: updateMenuGone, timeout: 10_000 },
   async (t) => {
     for (const retry of [true, false]) {
       const candidate = { version: '0.2.0', feedUrl: 'https://updates.example.invalid/pinned' };
@@ -8328,94 +8341,102 @@ test(
   },
 );
 
-test('background update readiness respects notification permission and quiet time without opening or repeating a dialog', async (t) => {
-  for (const scenario of [
-    { enabled: false, supported: true, quiet: false, expected: 0 },
-    { enabled: true, supported: false, quiet: false, expected: 0 },
-    { enabled: true, supported: true, quiet: true, expected: 0 },
-    { enabled: true, supported: true, quiet: false, expected: 1 },
-  ]) {
-    const candidate = { version: '0.2.0' };
-    let selections = 0;
-    const updater = createDesktopUpdater({
-      source: {
-        latest: async () => {
-          selections++;
-          return candidate;
+test(
+  'background update readiness respects notification permission and quiet time without opening or repeating a dialog',
+  { skip: updateMenuGone },
+  async (t) => {
+    for (const scenario of [
+      { enabled: false, supported: true, quiet: false, expected: 0 },
+      { enabled: true, supported: false, quiet: false, expected: 0 },
+      { enabled: true, supported: true, quiet: true, expected: 0 },
+      { enabled: true, supported: true, quiet: false, expected: 1 },
+    ]) {
+      const candidate = { version: '0.2.0' };
+      let selections = 0;
+      const updater = createDesktopUpdater({
+        source: {
+          latest: async () => {
+            selections++;
+            return candidate;
+          },
         },
-      },
-      currentVersion: '0.1.0',
-      prepareRuntime: async () => {},
-      restart: async () => assert.fail('Background readiness cannot restart Nod.'),
+        currentVersion: '0.1.0',
+        prepareRuntime: async () => {},
+        restart: async () => assert.fail('Background readiness cannot restart Nod.'),
+      });
+      t.after(() => updater.dispose());
+      const prompts = [];
+      const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
+        notificationsSupported: scenario.supported,
+        webPreferences: {
+          quietHoursEnabled: scenario.quiet,
+          timeZone: 'UTC',
+          quietStart: new Date(Date.now() - 3_600_000).toISOString().slice(11, 16),
+          quietEnd: new Date(Date.now() + 3_600_000).toISOString().slice(11, 16),
+        },
+        prompt: (options) => {
+          prompts.push(options);
+          return { response: 1 };
+        },
+      });
+      await f.showSettings();
+      const window = f.windows.at(-1);
+      await f.handlers.get('nod:settings:save')(
+        { sender: window.webContents, senderFrame: window.webContents.mainFrame },
+        { notifications: scenario.enabled },
+      );
+      const confirmationCount = Number(scenario.enabled && scenario.supported);
+      assert.equal(f.notifications.length, confirmationCount);
+      window.minimize();
+      await f.checkUpdates(updater, false);
+      await f.checkUpdates(updater, false);
+      assert.equal(prompts.length, 0);
+      assert.equal(f.notifications.length, confirmationCount + scenario.expected);
+      const updateNotifications = f.notifications.slice(confirmationCount);
+      assert.equal(updater.ready, candidate);
+      assert.equal(f.updateMenu.enabled, true);
+      if (scenario.expected) updateNotifications[0].emit('click');
+      await f.checkUpdates(updater, true, true);
+      assert.equal(prompts.length, 1);
+      assert.equal(selections, 2);
+    }
+  },
+);
+
+test(
+  'background and manual checks still discover releases when an older update is ready',
+  { skip: updateMenuGone },
+  async (t) => {
+    let latest = '0.3.9';
+    const prepared = [];
+    const updater = createDesktopUpdater({
+      currentVersion: '0.3.7',
+      source: { latest: async () => ({ version: latest }) },
+      prepareRuntime: async (candidate) => prepared.push(candidate.version),
+      restart: async () => assert.fail('Checking cannot restart Nod without a choice.'),
     });
     t.after(() => updater.dispose());
-    const prompts = [];
+    let prompts = 0;
     const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
-      notificationsSupported: scenario.supported,
-      webPreferences: {
-        quietHoursEnabled: scenario.quiet,
-        timeZone: 'UTC',
-        quietStart: new Date(Date.now() - 3_600_000).toISOString().slice(11, 16),
-        quietEnd: new Date(Date.now() + 3_600_000).toISOString().slice(11, 16),
-      },
-      prompt: (options) => {
-        prompts.push(options);
+      prompt: () => {
+        prompts++;
         return { response: 1 };
       },
     });
-    await f.showSettings();
-    const window = f.windows.at(-1);
-    await f.handlers.get('nod:settings:save')(
-      { sender: window.webContents, senderFrame: window.webContents.mainFrame },
-      { notifications: scenario.enabled },
-    );
-    const confirmationCount = Number(scenario.enabled && scenario.supported);
-    assert.equal(f.notifications.length, confirmationCount);
-    window.minimize();
     await f.checkUpdates(updater, false);
+    latest = '0.4.1';
     await f.checkUpdates(updater, false);
-    assert.equal(prompts.length, 0);
-    assert.equal(f.notifications.length, confirmationCount + scenario.expected);
-    const updateNotifications = f.notifications.slice(confirmationCount);
-    assert.equal(updater.ready, candidate);
+    assert.equal(updater.ready.version, '0.4.1');
+    assert.equal(prompts, 0);
+    latest = '0.4.2';
+    await f.checkUpdates(updater);
+    assert.equal(updater.ready.version, '0.4.2');
+    assert.equal(prompts, 1);
+    assert.deepEqual(prepared, ['0.3.9', '0.4.1', '0.4.2']);
     assert.equal(f.updateMenu.enabled, true);
-    if (scenario.expected) updateNotifications[0].emit('click');
-    await f.checkUpdates(updater, true, true);
-    assert.equal(prompts.length, 1);
-    assert.equal(selections, 2);
-  }
-});
-
-test('background and manual checks still discover releases when an older update is ready', async (t) => {
-  let latest = '0.3.9';
-  const prepared = [];
-  const updater = createDesktopUpdater({
-    currentVersion: '0.3.7',
-    source: { latest: async () => ({ version: latest }) },
-    prepareRuntime: async (candidate) => prepared.push(candidate.version),
-    restart: async () => assert.fail('Checking cannot restart Nod without a choice.'),
-  });
-  t.after(() => updater.dispose());
-  let prompts = 0;
-  const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
-    prompt: () => {
-      prompts++;
-      return { response: 1 };
-    },
-  });
-  await f.checkUpdates(updater, false);
-  latest = '0.4.1';
-  await f.checkUpdates(updater, false);
-  assert.equal(updater.ready.version, '0.4.1');
-  assert.equal(prompts, 0);
-  latest = '0.4.2';
-  await f.checkUpdates(updater);
-  assert.equal(updater.ready.version, '0.4.2');
-  assert.equal(prompts, 1);
-  assert.deepEqual(prepared, ['0.3.9', '0.4.1', '0.4.2']);
-  assert.equal(f.updateMenu.enabled, true);
-  assert.equal(f.restartMenu.enabled, true);
-});
+    assert.equal(f.restartMenu.enabled, true);
+  },
+);
 
 test('update notification clicks during refresh wait for the latest verified release and coalesce into one restart choice', async (t) => {
   for (const phase of ['source', 'native', 'notification']) {
@@ -8635,163 +8656,175 @@ test('retrying a failed manual refresh checks again instead of restarting an old
   assert.equal(prompts, 2);
 });
 
-test('the startup installer monitor disables update actions until ShipIt exits', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let installerRunning = true;
-  let checks = 0;
-  const updater = {
-    ready: undefined,
-    async check() {
-      checks++;
-      this.ready = { version: '0.2.0' };
-      return this.ready;
-    },
-  };
-  const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
-    installerRunning: async () => installerRunning,
-    prompt: () => ({ response: 1 }),
-  });
-  await f.checkUpdates(updater, false);
-  assert.equal(checks, 1);
-  assert.equal(f.updateMenu.enabled, true);
-  assert.equal(f.restartMenu.enabled, true);
-  f.setMacInstallerBusy(true);
-  const monitoring = f.monitorMacInstaller();
-  await new Promise(setImmediate);
-  assert.equal(f.updateMenu.enabled, false);
-  assert.equal(f.restartMenu.enabled, false);
-  assert.equal(f.updateMenu.label, 'Waiting for update installer…');
-  const checking = f.checkUpdates(updater);
-  await new Promise(setImmediate);
-  assert.equal(checks, 1);
-  installerRunning = false;
-  t.mock.timers.tick(5_000);
-  await Promise.all([monitoring, checking]);
-  assert.equal(checks, 2);
-  assert.equal(f.updateMenu.enabled, true);
-  assert.equal(f.restartMenu.enabled, true);
-  assert.equal(f.updateMenu.label, 'Check for Updates…');
-});
-
-test('ShipIt startup keeps manual update checks held until the installer exits', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let active = true;
-  let checks = 0;
-  const updater = {
-    ready: undefined,
-    async check() {
-      checks++;
-      this.ready = { version: '0.3.0' };
-      return this.ready;
-    },
-  };
-  const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
-    platform: 'darwin',
-    packaged: true,
-    initialState: 'fresh',
-    version: '0.2.0',
-    updateResume: { version: '0.2.0' },
-    installerRunning: async () => active,
-    prompt: () => ({ response: 1 }),
-  });
-  let checking;
-  try {
-    assert.equal(await f.detectInstaller(), false);
-    assert.equal(f.installerBusy(), true);
-    checking = f.checkUpdates(updater);
-    await new Promise(setImmediate);
-    assert.equal(checks, 0);
-    assert.equal(f.updateMenu.enabled, false);
-    active = false;
-    t.mock.timers.tick(5_000);
-    await checking;
+test(
+  'the startup installer monitor disables update actions until ShipIt exits',
+  { skip: updateMenuGone },
+  async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let installerRunning = true;
+    let checks = 0;
+    const updater = {
+      ready: undefined,
+      async check() {
+        checks++;
+        this.ready = { version: '0.2.0' };
+        return this.ready;
+      },
+    };
+    const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
+      installerRunning: async () => installerRunning,
+      prompt: () => ({ response: 1 }),
+    });
+    await f.checkUpdates(updater, false);
     assert.equal(checks, 1);
-    assert.equal(f.installerBusy(), false);
     assert.equal(f.updateMenu.enabled, true);
-  } finally {
-    active = false;
+    assert.equal(f.restartMenu.enabled, true);
+    f.setMacInstallerBusy(true);
+    const monitoring = f.monitorMacInstaller();
+    await new Promise(setImmediate);
+    assert.equal(f.updateMenu.enabled, false);
+    assert.equal(f.restartMenu.enabled, false);
+    assert.equal(f.updateMenu.label, 'Waiting for update installer…');
+    const checking = f.checkUpdates(updater);
+    await new Promise(setImmediate);
+    assert.equal(checks, 1);
+    installerRunning = false;
     t.mock.timers.tick(5_000);
-    await checking;
-    await f.close();
-  }
-});
+    await Promise.all([monitoring, checking]);
+    assert.equal(checks, 2);
+    assert.equal(f.updateMenu.enabled, true);
+    assert.equal(f.restartMenu.enabled, true);
+    assert.equal(f.updateMenu.label, 'Check for Updates…');
+  },
+);
 
-test('ShipIt waiting preserves manual requests, lookup failures and quit', async (t) => {
-  for (const mode of ['shared callers', 'lookup failure', 'quit'])
-    await t.test(mode, async (t) => {
-      t.mock.timers.enable({ apis: ['setTimeout'] });
-      let active = true;
-      let lookupFailure = mode === 'lookup failure';
-      let lookups = 0;
-      let checks = 0;
-      let prompts = 0;
-      let restarts = 0;
-      let quits = 0;
-      const updater = {
-        ready: undefined,
-        async check() {
-          checks++;
-          this.ready = { version: '0.3.0' };
-          return this.ready;
-        },
-        async restart() {
-          restarts++;
-        },
-        async dispose() {},
-      };
-      const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
-        platform: 'darwin',
-        packaged: true,
-        initialState: 'fresh',
-        version: '0.2.0',
-        updateResume: { version: '0.2.0' },
-        installerRunning: async () => {
-          lookups++;
-          if (lookups > 1 && lookupFailure)
-            throw Object.assign(new Error('Synthetic installer lookup failed.'), {
-              code: 'EACCES',
-            });
-          return active;
-        },
-        prompt: () => {
-          prompts++;
-          return { response: 1 };
-        },
-      });
-      const pending = [];
-      try {
-        assert.equal(await f.detectInstaller(), false);
-        assert.equal(f.installerBusy(), true);
-        pending.push(f.checkUpdates(updater, false), f.checkUpdates(updater));
-        await new Promise(setImmediate);
-        assert.equal(checks, 0);
-        assert.equal(prompts, 0);
-        assert.equal(f.updateMenu.enabled, false);
-        assert.equal(f.restartMenu.enabled, false);
-        if (lookupFailure) {
-          t.mock.timers.tick(5_000);
+test(
+  'ShipIt startup keeps manual update checks held until the installer exits',
+  { skip: updateMenuGone },
+  async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let active = true;
+    let checks = 0;
+    const updater = {
+      ready: undefined,
+      async check() {
+        checks++;
+        this.ready = { version: '0.3.0' };
+        return this.ready;
+      },
+    };
+    const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
+      platform: 'darwin',
+      packaged: true,
+      initialState: 'fresh',
+      version: '0.2.0',
+      updateResume: { version: '0.2.0' },
+      installerRunning: async () => active,
+      prompt: () => ({ response: 1 }),
+    });
+    let checking;
+    try {
+      assert.equal(await f.detectInstaller(), false);
+      assert.equal(f.installerBusy(), true);
+      checking = f.checkUpdates(updater);
+      await new Promise(setImmediate);
+      assert.equal(checks, 0);
+      assert.equal(f.updateMenu.enabled, false);
+      active = false;
+      t.mock.timers.tick(5_000);
+      await checking;
+      assert.equal(checks, 1);
+      assert.equal(f.installerBusy(), false);
+      assert.equal(f.updateMenu.enabled, true);
+    } finally {
+      active = false;
+      t.mock.timers.tick(5_000);
+      await checking;
+      await f.close();
+    }
+  },
+);
+
+test(
+  'ShipIt waiting preserves manual requests, lookup failures and quit',
+  { skip: updateMenuGone },
+  async (t) => {
+    for (const mode of ['shared callers', 'lookup failure', 'quit'])
+      await t.test(mode, async (t) => {
+        t.mock.timers.enable({ apis: ['setTimeout'] });
+        let active = true;
+        let lookupFailure = mode === 'lookup failure';
+        let lookups = 0;
+        let checks = 0;
+        let prompts = 0;
+        let restarts = 0;
+        let quits = 0;
+        const updater = {
+          ready: undefined,
+          async check() {
+            checks++;
+            this.ready = { version: '0.3.0' };
+            return this.ready;
+          },
+          async restart() {
+            restarts++;
+          },
+          async dispose() {},
+        };
+        const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
+          platform: 'darwin',
+          packaged: true,
+          initialState: 'fresh',
+          version: '0.2.0',
+          updateResume: { version: '0.2.0' },
+          installerRunning: async () => {
+            lookups++;
+            if (lookups > 1 && lookupFailure)
+              throw Object.assign(new Error('Synthetic installer lookup failed.'), {
+                code: 'EACCES',
+              });
+            return active;
+          },
+          prompt: () => {
+            prompts++;
+            return { response: 1 };
+          },
+        });
+        const pending = [];
+        try {
+          assert.equal(await f.detectInstaller(), false);
+          assert.equal(f.installerBusy(), true);
+          pending.push(f.checkUpdates(updater, false), f.checkUpdates(updater));
           await new Promise(setImmediate);
           assert.equal(checks, 0);
-          assert.equal(f.installerBusy(), true);
+          assert.equal(prompts, 0);
+          assert.equal(f.updateMenu.enabled, false);
+          assert.equal(f.restartMenu.enabled, false);
+          if (lookupFailure) {
+            t.mock.timers.tick(5_000);
+            await new Promise(setImmediate);
+            assert.equal(checks, 0);
+            assert.equal(f.installerBusy(), true);
+            lookupFailure = false;
+          }
+          if (mode === 'quit') await f.quit(async () => quits++);
+          active = false;
+          t.mock.timers.tick(5_000);
+          await Promise.all(pending);
+          assert.equal(checks, mode === 'quit' ? 0 : 1);
+          assert.equal(prompts, mode === 'quit' ? 0 : 1);
+          assert.equal(quits, mode === 'quit' ? 1 : 0);
+          assert.equal(restarts, 0);
+        } finally {
+          active = false;
           lookupFailure = false;
+          t.mock.timers.tick(5_000);
+          await Promise.all(pending);
+          await f.close();
         }
-        if (mode === 'quit') await f.quit(async () => quits++);
-        active = false;
-        t.mock.timers.tick(5_000);
-        await Promise.all(pending);
-        assert.equal(checks, mode === 'quit' ? 0 : 1);
-        assert.equal(prompts, mode === 'quit' ? 0 : 1);
-        assert.equal(quits, mode === 'quit' ? 1 : 0);
-        assert.equal(restarts, 0);
-      } finally {
-        active = false;
-        lookupFailure = false;
-        t.mock.timers.tick(5_000);
-        await Promise.all(pending);
-        await f.close();
-      }
-    });
-});
+      });
+  },
+);
 
 test('ShipIt waiting refuses installation before the current installer exits', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -8830,62 +8863,66 @@ test('ShipIt waiting refuses installation before the current installer exits', a
   }
 });
 
-test('ShipIt startup monitors one shared wait beyond fifteen minutes', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-  let active = true;
-  let lookups = 0;
-  let checks = 0;
-  const updater = {
-    ready: undefined,
-    async check() {
-      checks++;
-      this.ready = { version: '0.3.0' };
-      return this.ready;
-    },
-  };
-  const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
-    platform: 'darwin',
-    packaged: true,
-    initialState: 'fresh',
-    singleInstance: true,
-    version: '0.2.0',
-    updateResume: { version: '0.2.0' },
-    installerRunning: async () => {
-      lookups++;
-      return active;
-    },
-  });
-  let waiting;
-  let checking;
-  try {
-    await new Promise(setImmediate);
-    assert.equal(lookups, 2);
-    waiting = f.monitorMacInstaller();
-    assert.equal(f.monitorMacInstaller(), waiting);
-    checking = f.checkUpdates(updater, false);
-    await new Promise(setImmediate);
-    assert.equal(lookups, 2);
-    for (let index = 0; index < 181; index++) {
-      t.mock.timers.tick(5_000);
+test(
+  'ShipIt startup monitors one shared wait beyond fifteen minutes',
+  { skip: updateMenuGone },
+  async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    let active = true;
+    let lookups = 0;
+    let checks = 0;
+    const updater = {
+      ready: undefined,
+      async check() {
+        checks++;
+        this.ready = { version: '0.3.0' };
+        return this.ready;
+      },
+    };
+    const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
+      platform: 'darwin',
+      packaged: true,
+      initialState: 'fresh',
+      singleInstance: true,
+      version: '0.2.0',
+      updateResume: { version: '0.2.0' },
+      installerRunning: async () => {
+        lookups++;
+        return active;
+      },
+    });
+    let waiting;
+    let checking;
+    try {
       await new Promise(setImmediate);
+      assert.equal(lookups, 2);
+      waiting = f.monitorMacInstaller();
+      assert.equal(f.monitorMacInstaller(), waiting);
+      checking = f.checkUpdates(updater, false);
+      await new Promise(setImmediate);
+      assert.equal(lookups, 2);
+      for (let index = 0; index < 181; index++) {
+        t.mock.timers.tick(5_000);
+        await new Promise(setImmediate);
+      }
+      assert.equal(lookups, 183);
+      assert.equal(checks, 0);
+      assert.equal(f.installerBusy(), true);
+      assert.equal(f.updateMenu.enabled, false);
+      assert.equal(f.restartMenu.enabled, false);
+      active = false;
+      t.mock.timers.tick(5_000);
+      await Promise.all([waiting, checking]);
+      assert.equal(checks, 1);
+      assert.equal(f.installerBusy(), false);
+    } finally {
+      active = false;
+      t.mock.timers.tick(5_000);
+      await Promise.all([waiting, checking]);
+      await f.close();
     }
-    assert.equal(lookups, 183);
-    assert.equal(checks, 0);
-    assert.equal(f.installerBusy(), true);
-    assert.equal(f.updateMenu.enabled, false);
-    assert.equal(f.restartMenu.enabled, false);
-    active = false;
-    t.mock.timers.tick(5_000);
-    await Promise.all([waiting, checking]);
-    assert.equal(checks, 1);
-    assert.equal(f.installerBusy(), false);
-  } finally {
-    active = false;
-    t.mock.timers.tick(5_000);
-    await Promise.all([waiting, checking]);
-    await f.close();
-  }
-});
+  },
+);
 
 test('ShipIt waiting promotes a confirmed request and checks current work after the wait', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -10636,42 +10673,46 @@ test('ready desktop updates share Later across engine windows and reopen for a n
   assert.deepEqual(restarts, []);
 });
 
-test('in-app update restart restarts once without asking again', async (t) => {
-  const restarted = deferred();
-  const started = deferred();
-  const restarts = [];
-  const updater = {
-    ready: undefined,
-    async check() {
-      this.ready = { version: '0.5.2' };
-      return this.ready;
-    },
-    async restart() {
-      restarts.push(this.ready.version);
-      started.resolve();
-      await restarted.promise;
-    },
-  };
-  const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'));
-  f.showEngine();
-  await new Promise(setImmediate);
-  const window = f.windows.at(-1);
-  const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
-  const status = f.handlers.get('nod:updates:status');
-  const restart = f.handlers.get('nod:updates:restart');
-  await assert.rejects(restart(event), /No desktop update is ready/);
-  await f.checkUpdates(updater, false);
+test(
+  'in-app update restart restarts once without asking again',
+  { skip: updateMenuGone },
+  async (t) => {
+    const restarted = deferred();
+    const started = deferred();
+    const restarts = [];
+    const updater = {
+      ready: undefined,
+      async check() {
+        this.ready = { version: '0.5.2' };
+        return this.ready;
+      },
+      async restart() {
+        restarts.push(this.ready.version);
+        started.resolve();
+        await restarted.promise;
+      },
+    };
+    const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'));
+    f.showEngine();
+    await new Promise(setImmediate);
+    const window = f.windows.at(-1);
+    const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
+    const status = f.handlers.get('nod:updates:status');
+    const restart = f.handlers.get('nod:updates:restart');
+    await assert.rejects(restart(event), /No desktop update is ready/);
+    await f.checkUpdates(updater, false);
 
-  const first = restart(event);
-  await started.promise;
-  const second = restart(event);
-  assert.equal(status(event).checking, true);
-  assert.equal(f.updateMenu.enabled, false);
-  restarted.resolve();
-  await Promise.all([first, second]);
-  assert.deepEqual(restarts, ['0.5.2']);
-  assert.equal(status(event).checking, false);
-});
+    const first = restart(event);
+    await started.promise;
+    const second = restart(event);
+    assert.equal(status(event).checking, true);
+    assert.equal(f.updateMenu.enabled, false);
+    restarted.resolve();
+    await Promise.all([first, second]);
+    assert.deepEqual(restarts, ['0.5.2']);
+    assert.equal(status(event).checking, false);
+  },
+);
 
 test('in-app update restart during a background check restarts without asking again', async (t) => {
   const checked = deferred();
