@@ -1,10 +1,21 @@
 # Changes in this unofficial build
 
-Version 0.10.6.2, based on Nod 0.10.6 (upstream `81b9a1e0`) with the local
+Version 0.10.7.1, based on Nod 0.10.7 (upstream `ff4ce8cd`) with the local
 patch set on the `release` branch of https://github.com/rainman74/nod.
 
 This is not an official Nod release. n8n GmbH does not publish, endorse or
 support it.
+
+## Base
+
+- Nod 0.10.7 with the thirteen upstream changes it brings, among them the
+  channel fixes for pairing delivery, answered Telegram approval buttons and
+  WhatsApp linking.
+- `@whiskeysockets/baileys` moves to 7.0.0 with the upstream patch, so a fresh
+  `pnpm install` is required before building.
+- The local patches apply unchanged on top of 0.10.7; the only conflict was the
+  Telegram settings block on the channels page and was resolved by keeping both
+  sides.
 
 ## Desktop and workspace
 
