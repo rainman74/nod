@@ -11,8 +11,7 @@ supported by n8n GmbH. Use it at your own risk.
 - **GPU in the workspace:** the local GPU is available to the Windows workspace.
 - **Configurable resources:** workspace memory and CPUs are set in the desktop
   settings. Default 2 GiB / 2 CPUs; 12 GiB / 6 CPUs for local image models. The
-  chosen values survive restarts, and “Default” only resets the fields until
-  “Apply” is pressed.
+  chosen values survive restarts.
 - **Quiet updates:** no automatic update checks, downloads or installs. The
   manual update check still works.
 - **Payment guard:** normal messages are no longer mistaken for card security
