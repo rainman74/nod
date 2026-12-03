@@ -131,7 +131,7 @@ function ChannelSetupStep({
     return (
       <>
         <p>
-          Use a business bot number with Metaâ€™s WhatsApp Cloud API. This does not connect your
+          Use a business bot number with Meta’s WhatsApp Cloud API. This does not connect your
           personal WhatsApp inbox.
         </p>
         <ul className="channel-requirements">
@@ -164,7 +164,7 @@ function ChannelSetupStep({
       <>
         <Field
           label="Business phone number ID"
-          hint="Find the sender ID in Metaâ€™s WhatsApp API setup. This is not the phone number itself."
+          hint="Find the sender ID in Meta’s WhatsApp API setup. This is not the phone number itself."
         >
           <Input
             inputMode="numeric"
@@ -220,7 +220,7 @@ function ChannelSetupStep({
       </Field>
       <Field
         label="Webhook verification token"
-        hint="Choose 16â€“256 letters, digits, underscores or hyphens. Use the same token in Meta; it will not be shown again."
+        hint="Choose 16–256 letters, digits, underscores or hyphens. Use the same token in Meta; it will not be shown again."
       >
         <Input
           type="password"
@@ -597,7 +597,7 @@ export function Channels() {
       {(error || loadError) && !editing && <Notice>{error || loadError}</Notice>}
       {loadError && !editing && (
         <Button variant="outline" size="sm" disabled={loading || busy} onClick={() => void load()}>
-          {loading ? 'Retryingâ€¦' : 'Retry loading'}
+          {loading ? 'Retrying”¦' : 'Retry loading'}
         </Button>
       )}
       {data?.error && !data.channels.some((channel) => channel.error === data.error) && (
@@ -608,7 +608,7 @@ export function Channels() {
       )}
       {!data || !settings ? (
         loading ? (
-          <Loading label="Checking channelsâ€¦" />
+          <Loading label="Checking channels”¦" />
         ) : null
       ) : (
         <>
@@ -670,7 +670,7 @@ export function Channels() {
               Keep connected
             </Button>
             <Button variant="destructive" disabled={busy} onClick={() => void disconnect()}>
-              {busy ? 'Disconnectingâ€¦' : 'Disconnect'}
+              {busy ? 'Disconnecting”¦' : 'Disconnect'}
             </Button>
           </div>
         </DialogContent>
@@ -844,7 +844,7 @@ export function Channels() {
                     disabled={loading || busy || resuming}
                     onClick={() => void load()}
                   >
-                    {loading ? 'Retryingâ€¦' : 'Retry loading'}
+                    {loading ? 'Retrying”¦' : 'Retry loading'}
                   </Button>
                 )}
               </div>
@@ -922,7 +922,7 @@ export function Channels() {
                   </Button>
                   <Button type="submit" disabled={busy}>
                     {busy
-                      ? 'Verifyingâ€¦'
+                      ? 'Verifying”¦'
                       : step === whatsappSteps.length - 1
                         ? 'Verify and save'
                         : 'Continue'}
