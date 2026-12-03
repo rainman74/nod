@@ -1,6 +1,6 @@
 # Changes in this unofficial build
 
-Version 0.10.7.1, based on Nod 0.10.7 (upstream `ff4ce8cd`) with the local
+Version 0.10.7.2, based on Nod 0.10.7 (upstream `ff4ce8cd`) with the local
 patch set on the `release` branch of https://github.com/rainman74/nod.
 
 This is not an official Nod release. n8n GmbH does not publish, endorse or
@@ -16,6 +16,10 @@ support it.
 - The local patches apply unchanged on top of 0.10.7; the only conflict was the
   Telegram settings block on the channels page and was resolved by keeping both
   sides.
+
+## Fixes in 0.10.7.2
+
+- Double-encoded characters are repaired in the card-code check and on the channels page: the Spanish code word and the typographic quotes and dashes show and match correctly again.
 
 ## Desktop and workspace
 
