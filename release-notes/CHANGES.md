@@ -1,6 +1,6 @@
 # Changes in this unofficial build
 
-Version 0.10.7.2, based on Nod 0.10.7 (upstream `ff4ce8cd`) with the local
+Version 0.10.7.3, based on Nod 0.10.7 (upstream `ff4ce8cd`) with the local
 patch set on the `release` branch of https://github.com/rainman74/nod.
 
 This is not an official Nod release. n8n GmbH does not publish, endorse or
@@ -16,6 +16,11 @@ support it.
 - The local patches apply unchanged on top of 0.10.7; the only conflict was the
   Telegram settings block on the channels page and was resolved by keeping both
   sides.
+
+## Changes in 0.10.7.3
+
+- The tray and macOS menus no longer offer an update check: this build has no automatic checks and no way to start one by hand. A new version is installed by running the installer.
+- The Windows power request test is skipped on this machine because the helper stalls for a minute instead of answering.
 
 ## Fixes in 0.10.7.2
 
