@@ -471,12 +471,22 @@ export function createChatSdkTransport(
     configuration.some(
       (channel) => channel.provider === provider && channel.status === 'configured',
     );
+  const telegramGroups = telegramGroupChatIds(env);
+  const telegramGroupUsers = telegramGroupUserIds(env);
+  const telegramBotNames = telegramGroupBotNames(env);
   const telegram = configured('telegram')
     ? new Telegram(
         {
           botToken: env.TELEGRAM_BOT_TOKEN!,
           secretToken: env.TELEGRAM_WEBHOOK_SECRET_TOKEN!,
-          allowedUserIds: [env.TELEGRAM_ALLOWED_USER_ID ?? ''],
+          ...(telegramGroupUsers === '*'
+            ? {}
+            : {
+                allowedUserIds: [
+                  env.TELEGRAM_ALLOWED_USER_ID ?? '',
+                  ...(telegramGroupUsers instanceof Set ? [...telegramGroupUsers] : []),
+                ].filter(Boolean),
+              }),
           mode: 'webhook',
           allowUnverifiedWebhooks: false,
           apiUrl: 'https://api.telegram.org',
@@ -485,9 +495,6 @@ export function createChatSdkTransport(
         timeouts,
       )
     : undefined;
-  const telegramGroups = telegramGroupChatIds(env);
-  const telegramGroupUsers = telegramGroupUserIds(env);
-  const telegramBotNames = telegramGroupBotNames(env);
   const whatsapp = configured('whatsapp')
     ? new WhatsApp(
         {
