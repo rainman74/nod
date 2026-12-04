@@ -1,6 +1,6 @@
 # Changes in this unofficial build
 
-Version 0.10.7.3, based on Nod 0.10.7 (upstream `ff4ce8cd`) with the local
+Version 0.10.8.3, based on Nod 0.10.8 (upstream `c3771194`) with the local
 patch set on the `release` branch of https://github.com/rainman74/nod.
 
 This is not an official Nod release. n8n GmbH does not publish, endorse or
@@ -16,6 +16,15 @@ support it.
 - The local patches apply unchanged on top of 0.10.7; the only conflict was the
   Telegram settings block on the channels page and was resolved by keeping both
   sides.
+
+## Telegram group addressing
+
+- A group message reaches Nod only when it names one of the configured bot
+  names, or when it is a direct reply to a message of this bot.
+- A reply that addresses someone else is ignored: a message that says
+  `@owner can you look at this` no longer wakes the bot.
+- Replies to another bot are ignored as well.
+- Messages a bot sends are ignored, so Nod never answers itself.
 
 ## Changes in 0.10.7.3
 
