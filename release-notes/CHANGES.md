@@ -1,6 +1,6 @@
 # Changes in this unofficial build
 
-Version 0.10.8.3, based on Nod 0.10.8 (upstream `c3771194`) with the local
+Version 0.10.8.4, based on Nod 0.10.8 (upstream `c3771194`) with the local
 patch set on the `release` branch of https://github.com/rainman74/nod.
 
 This is not an official Nod release. n8n GmbH does not publish, endorse or
@@ -16,6 +16,13 @@ support it.
 - The local patches apply unchanged on top of 0.10.7; the only conflict was the
   Telegram settings block on the channels page and was resolved by keeping both
   sides.
+
+## Payment codes
+
+- The card-code guard measures how far the code word sits from the start in
+  words, not characters. `Please enter the code: 123` is recognised again, and a
+  sentence with more than fifteen words before the code word still counts as
+  ordinary conversation.
 
 ## Telegram group addressing
 
