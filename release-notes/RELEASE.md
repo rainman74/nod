@@ -1,6 +1,6 @@
-# Nod 0.10.8.3 — unofficial build
+# Nod 0.10.8.4 — unofficial build
 
-An unofficial Windows build of Nod 0.10.8.3 with local patches for GPU use,
+An unofficial Windows build of Nod 0.10.8.4 with local patches for GPU use,
 configurable workspace resources, quiet updates and Telegram group chats.
 
 **This is not an official Nod release.** It is not published, endorsed or
@@ -26,6 +26,12 @@ supported by n8n GmbH. Use it at your own risk.
   chat, or name a message. It disappears in Telegram, and the entry in Nod
   history stays.
 
+## Payment codes
+
+- The card-code guard now measures the distance of the code word from the
+  start in words instead of characters, so a normal sentence such as
+  `Please enter the code: 123` is held back again.
+
 ## Telegram in groups
 
 - Nod answers a group message when it names one of the configured bot names,
@@ -33,13 +39,14 @@ supported by n8n GmbH. Use it at your own risk.
 - A reply that addresses someone else is left alone, and so is a reply to
   another bot. Messages from bots never wake Nod.
 
-## Changes in 0.10.8.3
+## Changes in 0.10.8.4
 
 - The tray and macOS menus no longer offer an update check. This build has no
   automatic checks and no way to start one by hand; a new version is installed
   by running the installer.
+- The payment-code guard counts words instead of characters again.
 
-## Fixes in 0.10.8.3
+## Fixes in 0.10.8.4
 
 - The Telegram owner lookup bound its parameter with a literal backtick instead
   of `$1`, so Telegram actions could fail with
