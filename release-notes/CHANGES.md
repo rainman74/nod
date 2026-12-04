@@ -17,6 +17,12 @@ support it.
   Telegram settings block on the channels page and was resolved by keeping both
   sides.
 
+## Recovery tool
+
+- Every release ships `doctor-nod.cmd`, which repairs a Nod that cannot start
+  after a PostgreSQL crash: a leftover process holding the log, a stale lock file
+  or an interrupted recovery.
+
 ## Runtime download
 
 - When the runtime archive is missing next to the installer, Nod fetches

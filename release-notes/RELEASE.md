@@ -90,6 +90,20 @@ the version and the checksum with this page before you install.
   (2–12 GiB) and CPUs (1–16), then Apply. Default resets the fields to 2 GiB and
   2 CPUs.
 
+## If Nod does not start after a crash
+
+`doctor-nod.cmd` is in this release. If Nod reports `NOD_DATABASE_START_FAILED`,
+close Nod and run it:
+
+```
+doctor-nod.cmd --check     only look
+doctor-nod.cmd             repair
+doctor-nod.cmd --start     repair and start Nod
+```
+
+It clears a leftover PostgreSQL process, sets a stale lock file aside and lets
+PostgreSQL finish its recovery. It never deletes your data.
+
 ## Verify the download
 
 `SHA256SUMS` lists the installer and the runtime archive. Check both before
