@@ -48,12 +48,10 @@ export function telegramGroupAddressed(
     text: string;
     caption?: string;
     from?: { is_bot?: boolean };
-    reply_to_message?: { from?: { is_bot?: boolean } };
   },
   botNames: readonly string[],
 ): boolean {
   if (message.from?.is_bot) return false;
-  if (message.reply_to_message?.from?.is_bot) return true;
   const text = `${message.text ?? ''} ${message.caption ?? ''}`;
   return botNames.some((name) => {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
