@@ -1,6 +1,6 @@
-# Nod 0.10.7.3 — unofficial build
+# Nod 0.10.8.3 — unofficial build
 
-An unofficial Windows build of Nod 0.10.7.3 with local patches for GPU use,
+An unofficial Windows build of Nod 0.10.8.3 with local patches for GPU use,
 configurable workspace resources, quiet updates and Telegram group chats.
 
 **This is not an official Nod release.** It is not published, endorsed or
@@ -26,13 +26,20 @@ supported by n8n GmbH. Use it at your own risk.
   chat, or name a message. It disappears in Telegram, and the entry in Nod
   history stays.
 
-## Changes in 0.10.7.3
+## Telegram in groups
+
+- Nod answers a group message when it names one of the configured bot names,
+  or when it is a direct reply to a message of this bot.
+- A reply that addresses someone else is left alone, and so is a reply to
+  another bot. Messages from bots never wake Nod.
+
+## Changes in 0.10.8.3
 
 - The tray and macOS menus no longer offer an update check. This build has no
   automatic checks and no way to start one by hand; a new version is installed
   by running the installer.
 
-## Fixes in 0.10.7.3
+## Fixes in 0.10.8.3
 
 - The Telegram owner lookup bound its parameter with a literal backtick instead
   of `$1`, so Telegram actions could fail with
