@@ -4,7 +4,8 @@ import { promisify } from 'node:util';
 const defaultRepository = 'n8n-io/nod';
 const hash = /^[a-f0-9]{64}$/;
 const sourceHash = /^[a-f0-9]{40}$/;
-const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/;
+const releaseTagPattern = /^nod-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/;
 
 function versionParts(value) {
   if (typeof value !== 'string' || !versionPattern.test(value))
@@ -18,7 +19,11 @@ function versionParts(value) {
 function compareVersions(left, right) {
   const a = versionParts(left);
   const b = versionParts(right);
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return Math.sign(a[i] - b[i]);
+  const length = Math.max(a.length, b.length);
+  for (let i = 0; i < length; i++) {
+    const difference = (a[i] ?? 0) - (b[i] ?? 0);
+    if (difference !== 0) return Math.sign(difference);
+  }
   return 0;
 }
 
@@ -108,7 +113,7 @@ async function githubReleaseTag(repository, name, request, signal) {
     target.hash ||
     slash < 1 ||
     path.slice(slash + 1) !== name ||
-    !/^nod-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag)
+    !releaseTagPattern.test(tag)
   )
     throw new Error('The latest desktop release is invalid.');
   versionParts(tag.slice(5));
@@ -179,7 +184,7 @@ export function createUpdateSource({
       return {
         async runtimeDownloadUrl(runtime) {
           if (
-            !/^nod-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(runtime?.releaseTag) ||
+            !releaseTagPattern.test(runtime?.releaseTag) ||
             !hash.test(runtime.guest?.sha256) ||
             !Number.isSafeInteger(runtime.guest.bytes) ||
             runtime.guest.bytes < 1
@@ -218,7 +223,7 @@ export function createUpdateSource({
         !Number.isSafeInteger(runtime.archive.bytes) ||
         runtime.archive.bytes < 1 ||
         runtime.platform !== platform ||
-        !/^nod-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(runtime.releaseTag)
+        !releaseTagPattern.test(runtime.releaseTag)
       )
         throw new Error('The desktop runtime metadata is incompatible.');
       return direct(runtime.releaseTag, runtime.archive.file);
@@ -304,10 +309,7 @@ export function createUpdateSource({
       runtime.archive.bytes < 1
     )
       throw new Error('The desktop runtime metadata is incompatible.');
-    if (
-      runtime.platform !== platform ||
-      !/^nod-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(runtime.releaseTag)
-    )
+    if (runtime.platform !== platform || !releaseTagPattern.test(runtime.releaseTag))
       throw new Error('The desktop runtime target is incompatible.');
     return releaseAssetUrl(runtime.releaseTag, runtime.archive, signal);
   };
@@ -320,7 +322,7 @@ export function createUpdateSource({
       .filter(
         (release) =>
           release?.draft === false &&
-          /^nod-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(release.tag_name) &&
+          releaseTagPattern.test(release.tag_name) &&
           compareVersions(release.tag_name.slice(5), currentVersion) > 0,
       )
       .sort((a, b) => compareVersions(b.tag_name.slice(5), a.tag_name.slice(5)));
@@ -347,7 +349,7 @@ export function createUpdateSource({
     return {
       async runtimeDownloadUrl(runtime, signal) {
         if (
-          !/^nod-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(runtime?.releaseTag) ||
+          !releaseTagPattern.test(runtime?.releaseTag) ||
           !hash.test(runtime.guest?.sha256) ||
           !Number.isSafeInteger(runtime.guest.bytes) ||
           runtime.guest.bytes < 1

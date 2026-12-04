@@ -27,6 +27,7 @@ const electronChecksums = JSON.parse(
 const signed = process.env.NOD_RELEASE_BUILD === 'true';
 const buildOptions = desktopBuildOptions();
 const updateSourceUrl = process.env.NOD_DESKTOP_UPDATE_SOURCE_URL;
+const updateRepository = process.env.NOD_DESKTOP_UPDATE_REPOSITORY;
 if (
   updateSourceUrl &&
   (!URL.canParse(updateSourceUrl) ||
@@ -99,6 +100,7 @@ configuration.nodBuild = {
   builtAt: new Date().toISOString(),
   platform: 'win32-x64',
   ...(updateSourceUrl ? { updateSourceUrl } : {}),
+  ...(updateRepository ? { updateRepository } : {}),
   ...buildOptions,
 };
 delete configuration.devDependencies;

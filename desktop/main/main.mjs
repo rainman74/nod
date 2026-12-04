@@ -3774,6 +3774,7 @@ else {
           await clearInstalledWindowsUpdates(windowsUpdates, app.getVersion()).catch(() => {});
         updateSource = createUpdateSource({
           sourceUrl: nodBuild?.updateSourceUrl,
+          ...(nodBuild?.updateRepository ? { repository: nodBuild.updateRepository } : {}),
           fetch: chromiumFetch,
         });
         updates = createDesktopUpdater({
