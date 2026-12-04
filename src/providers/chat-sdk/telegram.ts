@@ -48,15 +48,28 @@ export function telegramGroupAddressed(
     text: string;
     caption?: string;
     from?: { is_bot?: boolean };
+    reply_to_message?: { from?: { is_bot?: boolean; username?: string } };
   },
   botNames: readonly string[],
 ): boolean {
   if (message.from?.is_bot) return false;
+  const names = botNames.map((name) => name.toLowerCase());
   const text = `${message.text ?? ''} ${message.caption ?? ''}`;
-  return botNames.some((name) => {
+  const named = names.some((name) => {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp(`(?:@${escaped}(?![\\w])|\\b${escaped}\\b)`, 'i').test(text);
   });
+  if (named) return true;
+  const replied = message.reply_to_message?.from;
+  if (!replied?.is_bot) return false;
+  const repliedName = String(replied.username ?? '')
+    .replace(/^@/, '')
+    .toLowerCase();
+  if (repliedName && !names.includes(repliedName)) return false;
+  const mentions = [...text.matchAll(/@([a-z0-9_]{3,64})/gi)].map((match) =>
+    match[1]!.toLowerCase(),
+  );
+  return !mentions.some((mention) => !names.includes(mention));
 }
 
 export const telegramMessage = z.object({
