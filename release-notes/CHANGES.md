@@ -1,6 +1,6 @@
 # Changes in this unofficial build
 
-Version 0.10.8.4, based on Nod 0.10.8 (upstream `c3771194`) with the local
+Version 0.10.8.5, based on Nod 0.10.8 (upstream `c3771194`) with the local
 patch set on the `release` branch of https://github.com/rainman74/nod.
 
 This is not an official Nod release. n8n GmbH does not publish, endorse or
@@ -16,6 +16,14 @@ support it.
 - The local patches apply unchanged on top of 0.10.7; the only conflict was the
   Telegram settings block on the channels page and was resolved by keeping both
   sides.
+
+## Runtime download
+
+- When the runtime archive is missing next to the installer, Nod fetches
+  `nod-Runtime-win32-x64.tar.gz` from the release of this repository instead of
+  the official one.
+- The updater accepts a fourth version part, so the `0.10.x.y` releases and
+  their tags are valid.
 
 ## Payment codes
 
