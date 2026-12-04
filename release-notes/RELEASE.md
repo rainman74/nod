@@ -12,8 +12,8 @@ supported by n8n GmbH. Use it at your own risk.
 - **Configurable resources:** workspace memory and CPUs are set in the desktop
   settings. Default 2 GiB / 2 CPUs; 12 GiB / 6 CPUs for local image models. The
   chosen values survive restarts.
-- **Quiet updates:** no automatic update checks, downloads or installs. The
-  manual update check still works.
+- **Quiet updates:** no automatic update checks, downloads or installs, and no
+  menu entry to start one. A new version is installed by running the installer.
 - **Payment guard:** normal messages are no longer mistaken for card security
   codes when no payment is open.
 - **Telegram groups:** allowlisted groups are accepted when the bot is
@@ -29,7 +29,20 @@ supported by n8n GmbH. Use it at your own risk.
 ## Runtime download
 
 - Without the runtime archive next to the installer, Nod fetches it from the
-  release of this repository.
+  release of this repository, not from the official one.
+
+## Files in this release
+
+| File                           | Purpose                                               |
+| ------------------------------ | ----------------------------------------------------- |
+| `nod-Setup-x64.exe`            | the installer                                         |
+| `nod-Runtime-win32-x64.tar.gz` | the private computer, 1.3 GB                          |
+| `SHA256SUMS`                   | checksums of both files above                         |
+| `release-win32-x64.json`       | build and update metadata                             |
+| `runtime-win32-x64.json`       | the runtime manifest, also under its fingerprint name |
+| `CHANGES.md`                   | the full list of changes                              |
+| `doctor-nod.cmd`               | repairs a database that will not start                |
+| `LICENSE`, `NOTICE`            | Apache 2.0 and attribution                            |
 
 ## Payment codes
 
@@ -73,7 +86,7 @@ See `CHANGES.md` for the full list.
 3. Start Nod. On first launch it sets up its private computer.
 
 The installer uses `nod-Runtime-win32-x64.tar.gz` when it sits next to the
-installer.
+installer. If the file is not there, Nod downloads it from this release.
 
 Windows may show "Windows protected your PC" because this unofficial build is not
 code-signed; that is expected and does not mean the file is damaged. Choose "More
