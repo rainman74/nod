@@ -1,6 +1,6 @@
 # Nod 0.10.8.6 — unofficial build
 
-An unofficial Windows build of Nod 0.10.8.6 with local patches for GPU use,
+An unofficial Windows build of Nod 0.10.8 with local patches for GPU use,
 configurable workspace resources, quiet updates and Telegram group chats.
 
 **This is not an official Nod release.** It is not published, endorsed or
@@ -10,26 +10,84 @@ supported by n8n GmbH. Use it at your own risk.
 
 - **GPU in the workspace:** the local GPU is available to the Windows workspace.
 - **Configurable resources:** workspace memory and CPUs are set in the desktop
-  settings. Default 2 GiB / 2 CPUs; 12 GiB / 6 CPUs for local image models. The
-  chosen values survive restarts.
-- **Quiet updates:** no automatic update checks, downloads or installs, and no
-  menu entry to start one. A new version is installed by running the installer.
-- **Payment guard:** normal messages are no longer mistaken for card security
-  codes when no payment is open.
+  settings.
+- **Quiet updates:** no automatic checks, downloads or installs, and no menu
+  entry to start one.
 - **Telegram groups:** allowlisted groups are accepted when the bot is
-  addressed; private chats remain owner-only. Group members can be allowed with
-  `*` or explicit user IDs. Group members may run workspace shell commands;
-  apps, the Vault, payments and settings stay owner-only.
-- **Settings UI:** Telegram group IDs, allowed senders and bot names; workspace
-  memory and CPUs, with immediate apply and a Default button.
-- **Withdraw Telegram messages:** ask Nod to delete its own last message in a
-  chat, or name a message. It disappears in Telegram, and the entry in Nod
+  addressed; private chats remain owner-only.
+- **Payment guard:** normal messages are no longer mistaken for card security
+  codes.
+- **Own runtime source:** a missing runtime archive is downloaded from this
+  release.
+- **Recovery tool:** `doctor-nod.cmd` repairs a database that will not start.
+
+## Changes in 0.10.8.6
+
+### Workspace and desktop
+
+- The Windows workspace can use the local GPU (WSL device passthrough,
+  `/usr/lib/wsl` mounted read-only, `LD_LIBRARY_PATH` set).
+- Memory and CPUs are configurable from 2 to 12 GiB and 1 to 16 CPUs. The
+  default is 2 GiB and 2 CPUs; 12 GiB and 6 CPUs suit local image models. The
+  values survive restarts, and “Default” resets the fields without applying
+  anything until “Apply” is pressed.
+- **Open at login** is now checked with the same arguments it is written with.
+  Before, the check compared the stored entry (`--background`) against a read
+  without arguments and could not see the entry, so a failed change went
+  unnoticed. A failed change now shows its reason in the preferences instead of
+  silently jumping back.
+
+### Updates
+
+- Automatic update checks, background downloads and installs on quit or idle are
+  disabled, and the tray and macOS menus no longer offer an update check. A new
+  version is installed by running the installer.
+
+### Runtime download
+
+- When the runtime archive is missing next to the installer, Nod fetches
+  `nod-Runtime-win32-x64.tar.gz` from the release of this repository, not from
+  the official one.
+- The updater accepts a fourth version part, so the `0.10.x.y` releases and
+  their tags are valid.
+
+### Telegram in groups
+
+- Nod answers a group message when it names one of the configured bot names, or
+  when it is a direct reply to a message of this bot.
+- A reply that addresses someone else is left alone, and so is a reply to
+  another bot. Messages from bots never wake Nod.
+- Allowed senders are configured with `*` for every member of the allowed groups
+  or with explicit user IDs.
+- Group messages carry the sender and the source chat, for example
+  `[Name, owner, id 123456789, chat group, group id -100…]`.
+- Group members may run workspace shell commands. Apps, the Vault, payments,
+  browser work and settings stay owner-only, and so do pairing and reactions.
+- Nod can withdraw its own Telegram messages: ask it to delete its last message
+  in a chat or to name one. The message disappears in Telegram; the entry in Nod
   history stays.
+- A wrong parameter binding in the trust check made Telegram actions fail with a
+  database error; the owner lookup now binds the id correctly.
 
-## Runtime download
+### Payment codes
 
-- Without the runtime archive next to the installer, Nod fetches it from the
-  release of this repository, not from the official one.
+- The guard measures how far the code word sits from the start in words, not
+  characters, so `Please enter the code: 123` is held back again while a
+  sentence with more than fifteen words before the code word counts as ordinary
+  conversation.
+- Without an open payment, messages are no longer held back at all. With one
+  open, only short messages whose code word appears near the start are treated
+  as a code reply.
+- Card codes are still entered in the Nod app, never in chat, and never sent to
+  a model or a website.
+
+### Recovery tool
+
+- Every release ships `doctor-nod.cmd`, which repairs a Nod that cannot start
+  after a PostgreSQL crash: a leftover process holding the log, a stale lock
+  file or an interrupted recovery.
+
+See `CHANGES.md` for the full list.
 
 ## Files in this release
 
@@ -43,37 +101,6 @@ supported by n8n GmbH. Use it at your own risk.
 | `CHANGES.md`                   | the full list of changes                              |
 | `doctor-nod.cmd`               | repairs a database that will not start                |
 | `LICENSE`, `NOTICE`            | Apache 2.0 and attribution                            |
-
-## Payment codes
-
-- The card-code guard now measures the distance of the code word from the
-  start in words instead of characters, so a normal sentence such as
-  `Please enter the code: 123` is held back again.
-
-## Telegram in groups
-
-- Nod answers a group message when it names one of the configured bot names,
-  or when it is a direct reply to a message of this bot.
-- A reply that addresses someone else is left alone, and so is a reply to
-  another bot. Messages from bots never wake Nod.
-
-## Changes in 0.10.8.6
-
-- **Open at login** is now checked the way it is written and shows why a change
-  failed instead of silently jumping back.
-- The tray and macOS menus no longer offer an update check. This build has no
-  automatic checks and no way to start one by hand; a new version is installed
-  by running the installer.
-- The payment-code guard counts words instead of characters again.
-
-## Fixes in 0.10.8.6
-
-- The Telegram owner lookup bound its parameter with a literal backtick instead
-  of `$1`, so Telegram actions could fail with
-  `operator does not exist: text = unknown`. The query now binds the owner id
-  correctly.
-
-See `CHANGES.md` for the full list.
 
 ## Requirements
 
@@ -92,9 +119,7 @@ installer. If the file is not there, Nod downloads it from this release.
 
 Windows may show "Windows protected your PC" because this unofficial build is not
 code-signed; that is expected and does not mean the file is damaged. Choose "More
-info", then "Run anyway", and only after the checksum below matches. An official
-Nod release from n8n does not come from this project, so compare the file name,
-the version and the checksum with this page before you install.
+info", then "Run anyway", and only after the checksum below matches.
 
 ## Configure
 
