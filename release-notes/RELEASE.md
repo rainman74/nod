@@ -1,6 +1,6 @@
-# Nod 0.10.8.6 — unofficial build
+# Nod 0.10.9.1 — unofficial build
 
-An unofficial Windows build of Nod 0.10.8 with local patches for GPU use,
+An unofficial Windows build of Nod 0.10.9 with local patches for GPU use,
 configurable workspace resources, quiet updates and Telegram group chats.
 
 **This is not an official Nod release.** It is not published, endorsed or
@@ -21,7 +21,14 @@ supported by n8n GmbH. Use it at your own risk.
   release.
 - **Recovery tool:** `doctor-nod.cmd` repairs a database that will not start.
 
-## Changes in 0.10.8.6
+## Changes in 0.10.9.1
+
+### Base
+
+This build is based on upstream Nod 0.10.9, 38 commits after 0.10.8. It brings
+fewer repeated memory lines in long conversations, task hand-offs that stay in
+their task, the Artifacts library with versions and export, and the language a
+running task follows.
 
 ### Workspace and desktop
 

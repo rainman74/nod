@@ -1,6 +1,6 @@
 # Changes in this unofficial build
 
-Version 0.10.8.6, based on Nod 0.10.8 (upstream `c3771194`) with the local
+Version 0.10.9.1, based on Nod 0.10.9 (upstream `3f8fcd76`) with the local
 patch set on the `release` branch of https://github.com/rainman74/nod.
 
 This is not an official Nod release. n8n GmbH does not publish, endorse or
@@ -8,14 +8,19 @@ support it.
 
 ## Base
 
-- Nod 0.10.8 with the upstream changes it brings, among them the channel fixes
-  for pairing delivery, answered Telegram approval buttons and WhatsApp linking.
+- Nod 0.10.9, 38 commits after 0.10.8: memory evidence is no longer re-sent in a
+  resumed conversation, a task hand-off stays in its task, the Artifacts library
+  keeps versions and exports, a running task follows the owner's language, and
+  the Bifrost prices are read the way Bifrost reports them.
+- The local patch set rebased without a single conflict; the five files both
+  sides touched (`thread.ts`, `runtime/tools.ts`, `composition.ts`,
+  `shared/contracts.ts`, `ports/agent.ts`) were changed in different places.
 - The local patch set applies on top. The rebase from 0.10.7 had one conflict in
   the Telegram settings on the channels page and one in
   `src/providers/chat-sdk/index.ts`, where upstream added a sender allowlist that
   the local patch had removed; both were resolved by keeping both sides.
 
-## Changes in 0.10.8.6
+## Changes in 0.10.9.1
 
 ### Workspace and desktop
 
