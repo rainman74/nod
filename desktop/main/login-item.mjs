@@ -17,7 +17,10 @@ const autostartPath = () =>
 
 export function opensAtLogin() {
   if (process.platform !== 'linux') {
-    const login = app.getLoginItemSettings();
+    const login =
+      process.platform === 'win32'
+        ? app.getLoginItemSettings({ args: [backgroundSwitch] })
+        : app.getLoginItemSettings();
     return process.platform === 'win32' ? login.executableWillLaunchAtLogin : login.openAtLogin;
   }
   try {

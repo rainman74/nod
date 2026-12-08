@@ -656,6 +656,8 @@ async function runningDesktop(
     handle: (name, handler) => handlers.set(name, handler),
   });
   let openAtLogin = false;
+  let loginArgs = [];
+  const loginReads = [];
   let initialized = false;
   let requestHeaders;
   let permissionCheck;
@@ -716,10 +718,15 @@ async function runningDesktop(
       getVersion: () => version,
       requestSingleInstanceLock: () => singleInstance,
       whenReady: () => new Promise(() => {}),
-      getLoginItemSettings: () => {
+      getLoginItemSettings: (options) => {
+        loginReads.push(options);
+        const requested = options?.args ?? [];
+        const sameArgs =
+          requested.length === loginArgs.length &&
+          requested.every((value, index) => value === loginArgs[index]);
         const login = {
           status: openAtLogin ? 'enabled' : 'not-registered',
-          executableWillLaunchAtLogin: openAtLogin,
+          executableWillLaunchAtLogin: openAtLogin && sameArgs,
           ...loginItemStatus(),
         };
         return platform === 'darwin'
@@ -737,7 +744,9 @@ async function runningDesktop(
             };
       },
       setLoginItemSettings: (value) => {
-        if (updateLoginItems(value)) openAtLogin = value.openAtLogin;
+        if (!updateLoginItems(value)) return;
+        openAtLogin = value.openAtLogin;
+        loginArgs = value.openAtLogin ? (value.args ?? []) : [];
       },
       quit: () => appEvents.emit('before-quit', { preventDefault() {} }),
       exit: () => {
@@ -1181,6 +1190,7 @@ async function runningDesktop(
   initialized = true;
   return {
     ...context.running,
+    loginReads,
     openLink: (value) => appEvents.emit('open-url', { preventDefault() {} }, value),
     secondInstance: (argv) => appEvents.emit('second-instance', {}, argv),
     windows,
@@ -9862,103 +9872,108 @@ test('desktop preference choices resume durably without requiring notifications 
 });
 
 test('desktop preference steps and completion require the owned normal app and durable server completion', async (t) => {
-  for (const platform of ['darwin', 'win32'])
-    if (platform === 'darwin' && process.platform !== 'darwin') return t.diagnostic(macOnly);
-  await t.test(platform, async (t) => {
-    let completed = false;
-    let loginItemsWritable = false;
-    let loginStatus = {};
-    let registered = false;
-    const f = await runningDesktop(
-      t,
-      async (url) =>
-        new URL(url).pathname === '/api/account'
-          ? Response.json({ settings: { usageData: false } })
-          : Response.json({ ok: true, settings: { onboardingCompleted: completed } }),
-      {
-        initialState: 'fresh',
-        allowStart: true,
-        platform,
-        updateLoginItems: (value) => {
-          if (loginItemsWritable) registered = value.openAtLogin;
-          return loginItemsWritable;
-        },
-        loginItemStatus: () => loginStatus,
-      },
-    );
-    await f.storage.store.save({ welcome: { usageData: false, continued: true } });
-    try {
-      await f.launch();
-      await f.settle();
-      const window = f.windows.at(-1);
-      const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
-      const save = f.handlers.get('nod:settings:save');
-      await assert.rejects(
-        save(
-          { ...event, senderFrame: { url: window.url } },
-          { launchAtLogin: true, onboardingPreferenceStep: 'complete' },
-        ),
-      );
-      await assert.rejects(save(event, { welcome: { usageData: true, continued: true } }));
-      await assert.rejects(save(event, { onboardingCompleted: true }));
-      await assert.rejects(save({ ...event, sender: {} }, { notifications: true }));
-      await assert.rejects(
-        save({ ...event, senderFrame: { url: window.url } }, { notifications: true }),
-      );
-      assert.equal((await f.storage.reopen().get()).notifications, false);
-      await save(event, { notifications: true });
-      assert.equal((await f.storage.reopen().get()).notifications, true);
-      await save(event, { notifications: false });
-      assert.equal((await f.storage.reopen().get()).notifications, false);
-      await assert.rejects(save(event, { launchAtLogin: true }), /login items/);
-      assert.equal((await f.storage.reopen().get()).launchAtLogin, false);
-      assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'launchAtLogin');
-      await save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' });
-      assert.equal((await f.storage.reopen().get()).launchAtLogin, false);
-      assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'complete');
-      loginItemsWritable = true;
-      for (const status of platform === 'darwin'
-        ? [{ status: 'requires-approval' }, { status: 'not-found' }]
-        : [{ executableWillLaunchAtLogin: false }]) {
-        loginStatus = status;
-        await assert.rejects(save(event, { launchAtLogin: true }), /login items/);
-        assert.equal(registered, true);
-        assert.equal((await f.storage.reopen().get()).launchAtLogin, false);
-        await save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' });
-        assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'complete');
-      }
-      loginStatus = {};
-      await save(event, { launchAtLogin: false });
-      assert.equal(registered, false);
-      const originalSave = f.storage.store.save.bind(f.storage.store);
-      f.storage.store.save = async () => {
-        throw new Error('Synthetic settings storage failed.');
-      };
-      await assert.rejects(
-        save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' }),
-        /Synthetic settings storage failed/,
-      );
-      assert.equal((await f.storage.reopen().get()).launchAtLogin, false);
-      assert.equal(registered, false);
-      f.storage.store.save = originalSave;
-      await save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' });
-      await save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' });
-      assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'complete');
-      assert.equal((await f.storage.reopen().get()).notifications, false);
-      await assert.rejects(save(event, { onboardingCompleted: true }));
-      assert.equal(Object.hasOwn(await f.storage.reopen().get(), 'onboardingCompleted'), false);
-      await save(event, { launchAtLogin: false });
-      assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'complete');
-      completed = true;
-      await save(event, { onboardingCompleted: true });
-      assert.equal((await f.storage.reopen().get()).launchAtLogin, false);
-      assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'complete');
-      assert.equal((await f.storage.reopen().get()).notifications, false);
-      await assert.rejects(save(event, { onboardingCompleted: false }));
-    } finally {
-      await f.close();
+  for (const platform of ['darwin', 'win32']) {
+    if (platform === 'darwin' && process.platform !== 'darwin') {
+      t.diagnostic(macOnly);
+      continue;
     }
-  });
+    await t.test(platform, async (t) => {
+      let completed = false;
+      let loginItemsWritable = false;
+      let loginStatus = {};
+      let registered = false;
+      const f = await runningDesktop(
+        t,
+        async (url) =>
+          new URL(url).pathname === '/api/account'
+            ? Response.json({ settings: { usageData: false } })
+            : Response.json({ ok: true, settings: { onboardingCompleted: completed } }),
+        {
+          initialState: 'fresh',
+          allowStart: true,
+          platform,
+          updateLoginItems: (value) => {
+            if (loginItemsWritable) registered = value.openAtLogin;
+            return loginItemsWritable;
+          },
+          loginItemStatus: () => loginStatus,
+        },
+      );
+      await f.storage.store.save({ welcome: { usageData: false, continued: true } });
+      try {
+        await f.launch();
+        await f.settle();
+        const window = f.windows.at(-1);
+        const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
+        const save = f.handlers.get('nod:settings:save');
+        await assert.rejects(
+          save(
+            { ...event, senderFrame: { url: window.url } },
+            { launchAtLogin: true, onboardingPreferenceStep: 'complete' },
+          ),
+        );
+        await assert.rejects(save(event, { welcome: { usageData: true, continued: true } }));
+        await assert.rejects(save(event, { onboardingCompleted: true }));
+        await assert.rejects(save({ ...event, sender: {} }, { notifications: true }));
+        await assert.rejects(
+          save({ ...event, senderFrame: { url: window.url } }, { notifications: true }),
+        );
+        assert.equal((await f.storage.reopen().get()).notifications, false);
+        await save(event, { notifications: true });
+        assert.equal((await f.storage.reopen().get()).notifications, true);
+        await save(event, { notifications: false });
+        assert.equal((await f.storage.reopen().get()).notifications, false);
+        await assert.rejects(save(event, { launchAtLogin: true }), /login items/);
+        assert.equal((await f.storage.reopen().get()).launchAtLogin, false);
+        assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'launchAtLogin');
+        await save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' });
+        assert.equal((await f.storage.reopen().get()).launchAtLogin, false);
+        assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'complete');
+        loginItemsWritable = true;
+        for (const status of platform === 'darwin'
+          ? [{ status: 'requires-approval' }, { status: 'not-found' }]
+          : [{ executableWillLaunchAtLogin: false }]) {
+          loginStatus = status;
+          await assert.rejects(save(event, { launchAtLogin: true }), /login items/);
+          assert.equal(registered, true);
+          assert.equal((await f.storage.reopen().get()).launchAtLogin, false);
+          await save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' });
+          assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'complete');
+        }
+        loginStatus = {};
+        await save(event, { launchAtLogin: false });
+        assert.equal(registered, false);
+        const originalSave = f.storage.store.save.bind(f.storage.store);
+        f.storage.store.save = async () => {
+          throw new Error('Synthetic settings storage failed.');
+        };
+        await assert.rejects(
+          save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' }),
+          /Synthetic settings storage failed/,
+        );
+        assert.equal((await f.storage.reopen().get()).launchAtLogin, false);
+        assert.equal(registered, false);
+        f.storage.store.save = originalSave;
+        await save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' });
+        await save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' });
+        assert.equal((await f.storage.reopen().get()).launchAtLogin, true);
+        assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'complete');
+        assert.equal((await f.storage.reopen().get()).notifications, false);
+        await assert.rejects(save(event, { onboardingCompleted: true }));
+        assert.equal(Object.hasOwn(await f.storage.reopen().get(), 'onboardingCompleted'), false);
+        await save(event, { launchAtLogin: false });
+        assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'complete');
+        completed = true;
+        await save(event, { onboardingCompleted: true });
+        assert.equal((await f.storage.reopen().get()).launchAtLogin, false);
+        assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'complete');
+        assert.equal((await f.storage.reopen().get()).notifications, false);
+        await assert.rejects(save(event, { onboardingCompleted: false }));
+      } finally {
+        await f.close();
+      }
+    });
+  }
 });
 
 test('native readiness notification follows the engine without waiting for the computer and reaches opted-in background users once', async (t) => {
