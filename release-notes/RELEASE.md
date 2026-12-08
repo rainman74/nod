@@ -91,16 +91,16 @@ See `CHANGES.md` for the full list.
 
 ## Files in this release
 
-| File                           | Purpose                                               |
-| ------------------------------ | ----------------------------------------------------- |
-| `nod-Setup-x64.exe`            | the installer                                         |
-| `nod-Runtime-win32-x64.tar.gz` | the private computer, 1.3 GB                          |
-| `SHA256SUMS`                   | checksums of both files above                         |
-| `release-win32-x64.json`       | build and update metadata                             |
-| `runtime-win32-x64.json`       | the runtime manifest, also under its fingerprint name |
-| `CHANGES.md`                   | the full list of changes                              |
-| `doctor-nod.cmd`               | repairs a database that will not start                |
-| `LICENSE`, `NOTICE`            | Apache 2.0 and attribution                            |
+| File                           | Purpose                                |
+| ------------------------------ | -------------------------------------- |
+| `nod-Setup-x64.exe`            | the installer                          |
+| `nod-Runtime-win32-x64.tar.gz` | the private computer, 1.3 GB           |
+| `SHA256SUMS`                   | checksums of both files above          |
+| `release-win32-x64.json`       | build and update metadata              |
+| `runtime-win32-x64.json`       | the runtime manifest                   |
+| `CHANGES.md`                   | the full list of changes               |
+| `doctor-nod.cmd`               | repairs a database that will not start |
+| `LICENSE`, `NOTICE`            | Apache 2.0 and attribution             |
 
 ## Requirements
 
