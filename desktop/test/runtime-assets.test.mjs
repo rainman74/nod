@@ -62,7 +62,12 @@ import { draftServerRelease } from '../../.github/scripts/server-release.mjs';
 import { imageIdentities } from '../../deployment/self-host/image-identities.mjs';
 import { packageLinuxBundle } from '../scripts/linux-release.mjs';
 
-test('Linux keeps the runtime cache in the XDG data directory', () => {
+const posixOnly =
+  process.platform === 'win32'
+    ? { skip: 'needs a POSIX shell, symlinks and POSIX paths; covered on Linux CI' }
+    : {};
+
+test('Linux keeps the runtime cache in the XDG data directory', posixOnly, () => {
   const home = join(homedir(), '.local/share/nod/runtime');
   assert.equal(
     runtimeCacheDirectory('linux', { XDG_DATA_HOME: '/var/app/data' }),
@@ -883,58 +888,62 @@ test('release recovery binds normal and automatic builds to their original run a
     );
 });
 
-test('signing discovery preserves native bundles and skips symlinks under a low file limit', async (t) => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'nod-signing-discovery-')));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const application = join(root, 'Synthetic.app');
-  const framework = join(application, 'Contents/Frameworks/Synthetic.framework');
-  const helper = join(application, 'Contents/Helpers/Synthetic Helper.app');
-  const native = [join(framework, 'Versions/A/Synthetic'), join(helper, 'Contents/MacOS/helper')];
-  for (const file of native) {
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]));
-  }
-  for (let directory = 0; directory < 8; directory++) {
-    const path = join(application, 'Contents/Resources/dependencies', String(directory));
-    await mkdir(path, { recursive: true });
-    for (let file = 0; file < 256; file++)
-      await writeFile(join(path, `${file}.js`), 'export const synthetic = true;\n');
-  }
-  const outside = join(root, 'outside');
-  await mkdir(outside);
-  const sentinel = join(outside, 'untouched.cstemp');
-  await writeFile(sentinel, Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0]));
-  await symlink(outside, join(application, 'outside'));
-  await symlink(application, join(application, 'cycle'));
-  await symlink(native[0], join(framework, 'Synthetic'));
-  const stale = join(application, 'stale.cstemp');
-  await writeFile(stale, 'Synthetic stale signing file');
-  const utility = pathToFileURL(
-    join(dirname(fileURLToPath(import.meta.resolve('@electron/osx-sign'))), 'util.js'),
-  ).href;
-  const script = `import { walk } from ${JSON.stringify(utility)};
+test(
+  'signing discovery preserves native bundles and skips symlinks under a low file limit',
+  posixOnly,
+  async (t) => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'nod-signing-discovery-')));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const application = join(root, 'Synthetic.app');
+    const framework = join(application, 'Contents/Frameworks/Synthetic.framework');
+    const helper = join(application, 'Contents/Helpers/Synthetic Helper.app');
+    const native = [join(framework, 'Versions/A/Synthetic'), join(helper, 'Contents/MacOS/helper')];
+    for (const file of native) {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]));
+    }
+    for (let directory = 0; directory < 8; directory++) {
+      const path = join(application, 'Contents/Resources/dependencies', String(directory));
+      await mkdir(path, { recursive: true });
+      for (let file = 0; file < 256; file++)
+        await writeFile(join(path, `${file}.js`), 'export const synthetic = true;\n');
+    }
+    const outside = join(root, 'outside');
+    await mkdir(outside);
+    const sentinel = join(outside, 'untouched.cstemp');
+    await writeFile(sentinel, Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0]));
+    await symlink(outside, join(application, 'outside'));
+    await symlink(application, join(application, 'cycle'));
+    await symlink(native[0], join(framework, 'Synthetic'));
+    const stale = join(application, 'stale.cstemp');
+    await writeFile(stale, 'Synthetic stale signing file');
+    const utility = pathToFileURL(
+      join(dirname(fileURLToPath(import.meta.resolve('@electron/osx-sign'))), 'util.js'),
+    ).href;
+    const script = `import { walk } from ${JSON.stringify(utility)};
 process.stdout.write(JSON.stringify(await walk(process.argv[1])));`;
-  const { stdout } = await promisify(execFile)(
-    '/bin/sh',
-    [
-      '-c',
-      'ulimit -n 256\nexec "$@"',
-      'nod-signing-discovery',
-      process.execPath,
-      '--input-type=module',
-      '-e',
-      script,
-      application,
-    ],
-    { env: { PATH: process.env.PATH }, timeout: 30_000 },
-  );
-  const paths = JSON.parse(stdout);
-  assert.deepEqual([...paths].sort(), [...native, framework, helper].sort());
-  assert(paths.indexOf(native[0]) < paths.indexOf(framework));
-  assert(paths.indexOf(native[1]) < paths.indexOf(helper));
-  assert.equal((await readFile(sentinel)).length, 5);
-  await assert.rejects(stat(stale), { code: 'ENOENT' });
-});
+    const { stdout } = await promisify(execFile)(
+      '/bin/sh',
+      [
+        '-c',
+        'ulimit -n 256\nexec "$@"',
+        'nod-signing-discovery',
+        process.execPath,
+        '--input-type=module',
+        '-e',
+        script,
+        application,
+      ],
+      { env: { PATH: process.env.PATH }, timeout: 30_000 },
+    );
+    const paths = JSON.parse(stdout);
+    assert.deepEqual([...paths].sort(), [...native, framework, helper].sort());
+    assert(paths.indexOf(native[0]) < paths.indexOf(framework));
+    assert(paths.indexOf(native[1]) < paths.indexOf(helper));
+    assert.equal((await readFile(sentinel)).length, 5);
+    await assert.rejects(stat(stale), { code: 'ENOENT' });
+  },
+);
 
 test(
   'disk image checks reject a valid signed app without an attached Apple ticket',
@@ -1365,64 +1374,72 @@ globalThis.fetch = async (url, options = {}) => {
   };
 }
 
-test('public releases refuse missing or rejected provenance before uploading assets', async (t) => {
-  const f = await releaseFixture(t, { isPublic: true });
-  await assert.rejects(
-    f.invoke('draft', false, { NOD_RELEASE_ATTESTATION: '' }),
-    /require build provenance/,
-  );
-  await assert.rejects(
-    f.invoke('draft', false, {
-      GITHUB_WORKFLOW_REF: 'synthetic/fork/.github/workflows/desktop-release.yml@refs/heads/main',
-    }),
-    /trusted main workflow/,
-  );
-  await f.writeState({ ...(await f.readState()), rejectAttestation: true });
-  await assert.rejects(f.invoke('draft'), /GitHub attestation verify failed/);
-  assert.equal((await f.readState()).created, 0);
-  await f.writeState({ ...(await f.readState()), rejectAttestation: false });
-  await f.invoke('draft', false, {
-    NOD_RELEASE_SOURCE: f.source,
-    GITHUB_SHA: 'b'.repeat(40),
-    GITHUB_WORKFLOW_REF:
-      'synthetic/nod/.github/workflows/recover-desktop-release.yml@refs/heads/main',
-  });
-  const state = await f.readState();
-  assert(
-    state.releases[f.appTag].assets.some((asset) => asset.name === 'nod-release.sigstore.json'),
-  );
-  const checks = state.calls.filter((call) => call[0] === 'attestation');
-  assert(checks.length > 1);
-  for (const call of checks) {
-    assert.equal(call[call.indexOf('--source-digest') + 1], f.source);
-    assert.equal(
-      call[call.indexOf('--signer-workflow') + 1],
-      'synthetic/nod/.github/workflows/desktop-release.yml',
+test(
+  'public releases refuse missing or rejected provenance before uploading assets',
+  posixOnly,
+  async (t) => {
+    const f = await releaseFixture(t, { isPublic: true });
+    await assert.rejects(
+      f.invoke('draft', false, { NOD_RELEASE_ATTESTATION: '' }),
+      /require build provenance/,
     );
-  }
-});
+    await assert.rejects(
+      f.invoke('draft', false, {
+        GITHUB_WORKFLOW_REF: 'synthetic/fork/.github/workflows/desktop-release.yml@refs/heads/main',
+      }),
+      /trusted main workflow/,
+    );
+    await f.writeState({ ...(await f.readState()), rejectAttestation: true });
+    await assert.rejects(f.invoke('draft'), /GitHub attestation verify failed/);
+    assert.equal((await f.readState()).created, 0);
+    await f.writeState({ ...(await f.readState()), rejectAttestation: false });
+    await f.invoke('draft', false, {
+      NOD_RELEASE_SOURCE: f.source,
+      GITHUB_SHA: 'b'.repeat(40),
+      GITHUB_WORKFLOW_REF:
+        'synthetic/nod/.github/workflows/recover-desktop-release.yml@refs/heads/main',
+    });
+    const state = await f.readState();
+    assert(
+      state.releases[f.appTag].assets.some((asset) => asset.name === 'nod-release.sigstore.json'),
+    );
+    const checks = state.calls.filter((call) => call[0] === 'attestation');
+    assert(checks.length > 1);
+    for (const call of checks) {
+      assert.equal(call[call.indexOf('--source-digest') + 1], f.source);
+      assert.equal(
+        call[call.indexOf('--signer-workflow') + 1],
+        'synthetic/nod/.github/workflows/desktop-release.yml',
+      );
+    }
+  },
+);
 
-test('release publication uses the reviewed highlights instead of an environment override', async (t) => {
-  const highlights =
-    '## A synthetic feature\n\nTry it with example files.\n\n![Example](https://example.invalid/demo.png)';
-  const f = await releaseFixture(t, { publish: true, highlights });
-  await f.invoke('draft', true, { NOD_RELEASE_HIGHLIGHTS: 'Unreviewed replacement' });
-  const published = (await f.readState()).releases[f.appTag];
-  assert.equal(published.draft, false);
-  assert(published.body.startsWith(`${syntheticVideoUrl}\n\n${highlights}\n\n`));
-  assert(!published.body.includes('Unreviewed replacement'));
-  assert(published.body.includes(`Source: https://github.com/synthetic/nod/commit/${f.source}`));
-  const legacy = await releaseFixture(t, { publish: true, legacy: true });
-  await legacy.invoke('draft');
-  const legacyBody = (await legacy.readState()).releases[legacy.appTag].body;
-  const legacyNotes = (await checkRelease(legacy.root, legacy.metadata.version)).notes.trimEnd();
-  assert.equal(
-    legacyBody,
-    `${legacyBody.split('\n\n')[0]}\n\n${legacyNotes}\n\nSource: https://github.com/synthetic/nod/commit/${legacy.source}\n`,
-  );
-});
+test(
+  'release publication uses the reviewed highlights instead of an environment override',
+  posixOnly,
+  async (t) => {
+    const highlights =
+      '## A synthetic feature\n\nTry it with example files.\n\n![Example](https://example.invalid/demo.png)';
+    const f = await releaseFixture(t, { publish: true, highlights });
+    await f.invoke('draft', true, { NOD_RELEASE_HIGHLIGHTS: 'Unreviewed replacement' });
+    const published = (await f.readState()).releases[f.appTag];
+    assert.equal(published.draft, false);
+    assert(published.body.startsWith(`${syntheticVideoUrl}\n\n${highlights}\n\n`));
+    assert(!published.body.includes('Unreviewed replacement'));
+    assert(published.body.includes(`Source: https://github.com/synthetic/nod/commit/${f.source}`));
+    const legacy = await releaseFixture(t, { publish: true, legacy: true });
+    await legacy.invoke('draft');
+    const legacyBody = (await legacy.readState()).releases[legacy.appTag].body;
+    const legacyNotes = (await checkRelease(legacy.root, legacy.metadata.version)).notes.trimEnd();
+    assert.equal(
+      legacyBody,
+      `${legacyBody.split('\n\n')[0]}\n\n${legacyNotes}\n\nSource: https://github.com/synthetic/nod/commit/${legacy.source}\n`,
+    );
+  },
+);
 
-test('public desktop releases refuse broker-backed bundles before upload', async (t) => {
+test('public desktop releases refuse broker-backed bundles before upload', posixOnly, async (t) => {
   const f = await releaseFixture(t, {
     isPublic: true,
     updateSourceUrl: 'https://internal.example.invalid/webhook/nod/desktop',
@@ -1431,7 +1448,7 @@ test('public desktop releases refuse broker-backed bundles before upload', async
   assert.equal((await f.readState()).created, 0);
 });
 
-test('private releases require provenance when attestations are enabled', async (t) => {
+test('private releases require provenance when attestations are enabled', posixOnly, async (t) => {
   const f = await releaseFixture(t);
   for (const workflow of ['desktop-release', 'recover-desktop-release']) {
     await assert.rejects(
@@ -1450,7 +1467,7 @@ test('private releases require provenance when attestations are enabled', async 
   assert.equal((await f.readState()).created, 1);
 });
 
-test('releases publish text notes when the release video is unavailable', async (t) => {
+test('releases publish text notes when the release video is unavailable', posixOnly, async (t) => {
   for (const automatic of [false, true]) {
     const f = await releaseFixture(t, { automatic, plan: true, publish: true, video: false });
     const plan = JSON.parse((await f.invoke('plan', true, { NOD_RELEASE_VIDEO: '' })).stdout);
@@ -1468,140 +1485,156 @@ test('releases publish text notes when the release video is unavailable', async 
   }
 });
 
-test('a GitHub server error while creating the draft still publishes exactly one release', async (t) => {
-  for (const createServerError of ['before', 'after']) {
-    const f = await releaseFixture(t, { plan: true, publish: true });
-    await f.invoke('plan', true);
-    await f.writeState({ ...(await f.readState()), createServerError });
-    await f.invoke('draft', true);
-    const state = await f.readState();
-    assert.equal(state.created, 1);
-    assert.equal(state.releases[f.appTag].draft, false);
-  }
-});
+test(
+  'a GitHub server error while creating the draft still publishes exactly one release',
+  posixOnly,
+  async (t) => {
+    for (const createServerError of ['before', 'after']) {
+      const f = await releaseFixture(t, { plan: true, publish: true });
+      await f.invoke('plan', true);
+      await f.writeState({ ...(await f.readState()), createServerError });
+      await f.invoke('draft', true);
+      const state = await f.readState();
+      assert.equal(state.created, 1);
+      assert.equal(state.releases[f.appTag].draft, false);
+    }
+  },
+);
 
-test('automatic delivery requires current exact-main CI and publishes only its checked metadata', async (t) => {
-  const f = await releaseFixture(t, { automatic: true, plan: true, publish: true });
-  await assert.rejects(
-    f.invoke('plan', true, { NOD_RELEASE_HIGHLIGHTS: '' }),
-    /release highlights/,
-  );
-  await assert.rejects(
-    f.invoke('plan', true, { NOD_RELEASE_HIGHLIGHTS: 'Changed highlights' }),
-    /release video does not match/,
-  );
-  const initial = await f.readState();
-  const successful = initial.runs[0];
-  for (const runs of [
-    [],
-    [{ ...successful, head_sha: '0'.repeat(40) }],
-    [{ ...successful, head_branch: 'feature' }],
-    [{ ...successful, head_repository: { full_name: 'synthetic/fork' } }],
-    [{ ...successful, event: 'pull_request' }],
-    [{ ...successful, conclusion: 'failure' }, successful],
-    [{ ...successful, conclusion: null }, successful],
-  ]) {
-    await f.writeState({ ...initial, runs });
-    await assert.rejects(f.invoke('plan'));
-    assert.equal((await f.readState()).created, 0);
-  }
-  await f.writeState(initial);
-  const plan = JSON.parse((await f.invoke('plan')).stdout);
-  assert.equal(plan.release_needed, 'true');
-  assert.equal(plan.version, '0.1.1');
-  assert.equal(plan.source, f.source);
-  assert.equal(JSON.parse(await readFile(join(f.root, 'desktop/package.json'))).version, '0.1.0');
-  assert.equal(f.git('status', '--porcelain', '--untracked-files=no'), '');
-  const environment = {
-    NOD_RELEASE_PLAN: join(f.root, '.local/desktop-release-plan.json'),
-    NOD_RELEASE_PLAN_SHA256: plan.metadata_sha256,
-  };
-  await assert.rejects(
-    f.invoke('draft', true, { ...environment, NOD_RELEASE_PLAN_SHA256: '0'.repeat(64) }),
-  );
-  await assert.rejects(f.invoke('draft', true, { ...environment, GITHUB_ACTIONS: 'false' }));
-  assert.equal((await f.readState()).releases[f.appTag], undefined);
-  await f.invoke('draft', true, environment);
-  const published = await f.readState();
-  assert.equal(published.releases[f.appTag].draft, false);
-  assert.equal(published.releases[f.appTag].target_commitish, f.source);
-  assert.equal(published.releases[f.appTag].prerelease, false);
-  assert.equal(published.releases[f.runtimeTag], undefined);
-  assert.equal(published.created, 1);
-  assert.deepEqual(published.releases['nod-v0.1.0'], initial.releases['nod-v0.1.0']);
-  f.git('tag', f.appTag);
-  await assert.rejects(f.invoke('plan', true, { APPLE_CONFIGURED: 'false' }));
-  await assert.rejects(f.invoke('plan'), /release video does not match/);
-  const repeated = JSON.parse(
-    (
-      await f.invoke('plan', true, {
-        NOD_RELEASE_VIDEO: JSON.stringify({
-          url: syntheticVideoUrl,
-          releaseSha256: releaseVideoDigest({
-            version: '0.1.2',
-            source: f.source,
-            highlights: '## Synthetic update\n\nTry the updated installer.',
+test(
+  'automatic delivery requires current exact-main CI and publishes only its checked metadata',
+  posixOnly,
+  async (t) => {
+    const f = await releaseFixture(t, { automatic: true, plan: true, publish: true });
+    await assert.rejects(
+      f.invoke('plan', true, { NOD_RELEASE_HIGHLIGHTS: '' }),
+      /release highlights/,
+    );
+    await assert.rejects(
+      f.invoke('plan', true, { NOD_RELEASE_HIGHLIGHTS: 'Changed highlights' }),
+      /release video does not match/,
+    );
+    const initial = await f.readState();
+    const successful = initial.runs[0];
+    for (const runs of [
+      [],
+      [{ ...successful, head_sha: '0'.repeat(40) }],
+      [{ ...successful, head_branch: 'feature' }],
+      [{ ...successful, head_repository: { full_name: 'synthetic/fork' } }],
+      [{ ...successful, event: 'pull_request' }],
+      [{ ...successful, conclusion: 'failure' }, successful],
+      [{ ...successful, conclusion: null }, successful],
+    ]) {
+      await f.writeState({ ...initial, runs });
+      await assert.rejects(f.invoke('plan'));
+      assert.equal((await f.readState()).created, 0);
+    }
+    await f.writeState(initial);
+    const plan = JSON.parse((await f.invoke('plan')).stdout);
+    assert.equal(plan.release_needed, 'true');
+    assert.equal(plan.version, '0.1.1');
+    assert.equal(plan.source, f.source);
+    assert.equal(JSON.parse(await readFile(join(f.root, 'desktop/package.json'))).version, '0.1.0');
+    assert.equal(f.git('status', '--porcelain', '--untracked-files=no'), '');
+    const environment = {
+      NOD_RELEASE_PLAN: join(f.root, '.local/desktop-release-plan.json'),
+      NOD_RELEASE_PLAN_SHA256: plan.metadata_sha256,
+    };
+    await assert.rejects(
+      f.invoke('draft', true, { ...environment, NOD_RELEASE_PLAN_SHA256: '0'.repeat(64) }),
+    );
+    await assert.rejects(f.invoke('draft', true, { ...environment, GITHUB_ACTIONS: 'false' }));
+    assert.equal((await f.readState()).releases[f.appTag], undefined);
+    await f.invoke('draft', true, environment);
+    const published = await f.readState();
+    assert.equal(published.releases[f.appTag].draft, false);
+    assert.equal(published.releases[f.appTag].target_commitish, f.source);
+    assert.equal(published.releases[f.appTag].prerelease, false);
+    assert.equal(published.releases[f.runtimeTag], undefined);
+    assert.equal(published.created, 1);
+    assert.deepEqual(published.releases['nod-v0.1.0'], initial.releases['nod-v0.1.0']);
+    f.git('tag', f.appTag);
+    await assert.rejects(f.invoke('plan', true, { APPLE_CONFIGURED: 'false' }));
+    await assert.rejects(f.invoke('plan'), /release video does not match/);
+    const repeated = JSON.parse(
+      (
+        await f.invoke('plan', true, {
+          NOD_RELEASE_VIDEO: JSON.stringify({
+            url: syntheticVideoUrl,
+            releaseSha256: releaseVideoDigest({
+              version: '0.1.2',
+              source: f.source,
+              highlights: '## Synthetic update\n\nTry the updated installer.',
+            }),
           }),
-        }),
-      })
-    ).stdout,
-  );
-  assert.equal(repeated.release_needed, 'true');
-  assert.equal(repeated.version, '0.1.2');
-  assert.equal(repeated.runtime_reused, 'true');
-  assert.deepEqual((await f.readState()).releases, published.releases);
-  assert.equal((await f.readState()).created, 1);
-});
+        })
+      ).stdout,
+    );
+    assert.equal(repeated.release_needed, 'true');
+    assert.equal(repeated.version, '0.1.2');
+    assert.equal(repeated.runtime_reused, 'true');
+    assert.deepEqual((await f.readState()).releases, published.releases);
+    assert.equal((await f.readState()).created, 1);
+  },
+);
 
-test('a release manifest push publishes only a merged release PR and keeps the tested source when main moves', async (t) => {
-  const f = await releaseFixture(t, { plan: true, publish: true });
-  const environment = {
-    GITHUB_EVENT_NAME: 'push',
-    GITHUB_SHA: 'b'.repeat(40),
-    NOD_RELEASE_SOURCE: f.source,
-  };
-  assert.equal(
-    JSON.parse((await f.invoke('plan', true, environment)).stdout).release_needed,
-    'false',
-  );
-  assert.equal((await f.readState()).created, 0);
-  await f.writeState({
-    ...(await f.readState()),
-    pulls: [
-      {
-        merged_at: '2026-10-09T10:00:00Z',
-        merge_commit_sha: f.source,
-        base: { ref: 'main', repo: { full_name: 'synthetic/nod' } },
-        head: { ref: 'release/desktop', repo: { full_name: 'synthetic/nod' } },
-      },
-    ],
-  });
-  const plan = JSON.parse((await f.invoke('plan', true, environment)).stdout);
-  assert.equal(plan.release_needed, 'true');
-  assert.equal(plan.source, f.source);
-  await f.invoke('draft', true, environment);
-  const state = await f.readState();
-  assert.equal(state.releases[f.appTag].draft, false);
-  assert.equal(state.releases[f.appTag].target_commitish, f.source);
-  assert.equal(
-    JSON.parse((await f.invoke('plan', true, environment)).stdout).release_needed,
-    'false',
-  );
-  assert.equal((await f.readState()).created, state.created);
-  assert.equal(
-    JSON.parse(
-      (await f.invoke('plan', true, { ...environment, NOD_RELEASE_TARGETS: 'all' })).stdout,
-    ).release_needed,
-    'false',
-  );
-});
+test(
+  'a release manifest push publishes only a merged release PR and keeps the tested source when main moves',
+  posixOnly,
+  async (t) => {
+    const f = await releaseFixture(t, { plan: true, publish: true });
+    const environment = {
+      GITHUB_EVENT_NAME: 'push',
+      GITHUB_SHA: 'b'.repeat(40),
+      NOD_RELEASE_SOURCE: f.source,
+    };
+    assert.equal(
+      JSON.parse((await f.invoke('plan', true, environment)).stdout).release_needed,
+      'false',
+    );
+    assert.equal((await f.readState()).created, 0);
+    await f.writeState({
+      ...(await f.readState()),
+      pulls: [
+        {
+          merged_at: '2026-10-09T10:00:00Z',
+          merge_commit_sha: f.source,
+          base: { ref: 'main', repo: { full_name: 'synthetic/nod' } },
+          head: { ref: 'release/desktop', repo: { full_name: 'synthetic/nod' } },
+        },
+      ],
+    });
+    const plan = JSON.parse((await f.invoke('plan', true, environment)).stdout);
+    assert.equal(plan.release_needed, 'true');
+    assert.equal(plan.source, f.source);
+    await f.invoke('draft', true, environment);
+    const state = await f.readState();
+    assert.equal(state.releases[f.appTag].draft, false);
+    assert.equal(state.releases[f.appTag].target_commitish, f.source);
+    assert.equal(
+      JSON.parse((await f.invoke('plan', true, environment)).stdout).release_needed,
+      'false',
+    );
+    assert.equal((await f.readState()).created, state.created);
+    assert.equal(
+      JSON.parse(
+        (await f.invoke('plan', true, { ...environment, NOD_RELEASE_TARGETS: 'all' })).stdout,
+      ).release_needed,
+      'false',
+    );
+  },
+);
 
-test('a private repository plans and drafts a notarized Developer ID release', async (t) => {
-  const f = await releaseFixture(t, { developerId: true, plan: true });
-  assert.equal(JSON.parse((await f.invoke('plan')).stdout).runtime_public, 'false');
-  await f.invoke('draft');
-  assert.equal((await f.readState()).releases[f.appTag].draft, true);
-});
+test(
+  'a private repository plans and drafts a notarized Developer ID release',
+  posixOnly,
+  async (t) => {
+    const f = await releaseFixture(t, { developerId: true, plan: true });
+    assert.equal(JSON.parse((await f.invoke('plan')).stdout).runtime_public, 'false');
+    await f.invoke('draft');
+    assert.equal((await f.readState()).releases[f.appTag].draft, true);
+  },
+);
 
 test('app upload rejects mismatched update artifacts, feed and provenance', async (t) => {
   const f = await releaseFixture(t);
@@ -1649,53 +1682,57 @@ test('app upload rejects mismatched update artifacts, feed and provenance', asyn
   }
 });
 
-test('app publication binds its delivery source and renamed installer to verified release assets', async (t) => {
-  const f = await releaseFixture(t, {
-    publish: true,
-    updateSourceUrl: 'https://releases.example.invalid/nod',
-  });
-  await writeFile(
-    join(f.output, 'release.json'),
-    JSON.stringify({ ...f.metadata, updateSourceUrl: undefined }),
-  );
-  await assert.rejects(f.invoke('draft'));
-  assert.equal((await f.readState()).releases[f.appTag], undefined);
-  await writeFile(join(f.output, 'release.json'), JSON.stringify(f.metadata));
-  await f.invoke('draft');
-  const state = await f.readState();
-  const assets = state.releases[f.appTag].assets;
-  for (const entry of [f.metadata.disk, f.metadata.update]) {
-    const { name, size, digest } = assets.find((asset) => asset.name === entry.file);
-    assert.deepEqual(
-      { name, size, digest },
-      {
-        name: entry.file,
-        size: entry.bytes,
-        digest: `sha256:${entry.sha256}`,
-      },
+test(
+  'app publication binds its delivery source and renamed installer to verified release assets',
+  posixOnly,
+  async (t) => {
+    const f = await releaseFixture(t, {
+      publish: true,
+      updateSourceUrl: 'https://releases.example.invalid/nod',
+    });
+    await writeFile(
+      join(f.output, 'release.json'),
+      JSON.stringify({ ...f.metadata, updateSourceUrl: undefined }),
     );
-  }
-  assert.equal(
-    JSON.parse(Buffer.from(state.contents[f.appTag + '/release.json'], 'base64')).updateSourceUrl,
-    f.metadata.updateSourceUrl,
-  );
-  assert(Object.values(state.releases).every((release) => !release.draft));
-  for (const source of [
-    'http://releases.example.invalid/nod',
-    'https://user:password@releases.example.invalid/nod',
-    'https://releases.example.invalid/nod?token=synthetic',
-    'https://releases.example.invalid/nod#fragment',
-    'https://releases.example.invalid/nod?',
-    'https://releases.example.invalid/nod#',
-  ]) {
-    const invalid = await releaseFixture(t, { updateSourceUrl: source });
-    await assert.rejects(invalid.invoke('draft'));
-    assert.equal((await invalid.readState()).created, 0);
-  }
-  const unrelated = await releaseFixture(t, { diskName: 'Other-arm64.dmg' });
-  await assert.rejects(unrelated.invoke('draft'), /DMG, application ZIP and checksums/);
-  assert.equal((await unrelated.readState()).releases[unrelated.appTag], undefined);
-});
+    await assert.rejects(f.invoke('draft'));
+    assert.equal((await f.readState()).releases[f.appTag], undefined);
+    await writeFile(join(f.output, 'release.json'), JSON.stringify(f.metadata));
+    await f.invoke('draft');
+    const state = await f.readState();
+    const assets = state.releases[f.appTag].assets;
+    for (const entry of [f.metadata.disk, f.metadata.update]) {
+      const { name, size, digest } = assets.find((asset) => asset.name === entry.file);
+      assert.deepEqual(
+        { name, size, digest },
+        {
+          name: entry.file,
+          size: entry.bytes,
+          digest: `sha256:${entry.sha256}`,
+        },
+      );
+    }
+    assert.equal(
+      JSON.parse(Buffer.from(state.contents[f.appTag + '/release.json'], 'base64')).updateSourceUrl,
+      f.metadata.updateSourceUrl,
+    );
+    assert(Object.values(state.releases).every((release) => !release.draft));
+    for (const source of [
+      'http://releases.example.invalid/nod',
+      'https://user:password@releases.example.invalid/nod',
+      'https://releases.example.invalid/nod?token=synthetic',
+      'https://releases.example.invalid/nod#fragment',
+      'https://releases.example.invalid/nod?',
+      'https://releases.example.invalid/nod#',
+    ]) {
+      const invalid = await releaseFixture(t, { updateSourceUrl: source });
+      await assert.rejects(invalid.invoke('draft'));
+      assert.equal((await invalid.readState()).created, 0);
+    }
+    const unrelated = await releaseFixture(t, { diskName: 'Other-arm64.dmg' });
+    await assert.rejects(unrelated.invoke('draft'), /DMG, application ZIP and checksums/);
+    assert.equal((await unrelated.readState()).releases[unrelated.appTag], undefined);
+  },
+);
 
 test('pending public runtime packaging defers only reachability for the checked CI descriptor', async (t) => {
   const f = await releaseFixture(t, { isPublic: true, publish: true });
@@ -1736,509 +1773,539 @@ test('pending public runtime packaging defers only reachability for the checked 
   );
 });
 
-test('one official release waits for verified runtime and downloaded app bytes', async (t) => {
-  const f = await releaseFixture(t, { publish: true });
-  const archive = join(f.assets, 'arm64', f.release.archive.file);
-  const bytes = await readFile(archive);
-  await writeFile(archive, 'Corrupt runtime');
-  await assert.rejects(f.invoke('draft'));
-  assert.equal((await f.readState()).created, 0);
-  await writeFile(archive, bytes);
-  for (const key of ['corruptDmg', 'corruptZip']) {
-    await f.writeState({ ...(await f.readState()), [key]: true });
+test(
+  'one official release waits for verified runtime and downloaded app bytes',
+  posixOnly,
+  async (t) => {
+    const f = await releaseFixture(t, { publish: true });
+    const archive = join(f.assets, 'arm64', f.release.archive.file);
+    const bytes = await readFile(archive);
+    await writeFile(archive, 'Corrupt runtime');
     await assert.rejects(f.invoke('draft'));
-    const failed = await f.readState();
-    assert(Object.values(failed.releases).every((release) => release.draft));
-    assert(!failed.calls.some((call) => call.includes('--draft=false')));
-    await f.writeState({ ...failed, [key]: false });
-  }
-  await f.invoke('draft');
-  const state = await f.readState();
-  assert.equal(state.created, 1);
-  assert.equal(state.releases[f.appTag].draft, false);
-  assert.equal(state.releases[f.appTag].prerelease, false);
-  assert.deepEqual(
-    state.calls.filter((call) => call.includes('--draft=false')).map((call) => call[2]),
-    [f.appTag],
-  );
-  await assert.rejects(f.invoke('draft'));
-});
+    assert.equal((await f.readState()).created, 0);
+    await writeFile(archive, bytes);
+    for (const key of ['corruptDmg', 'corruptZip']) {
+      await f.writeState({ ...(await f.readState()), [key]: true });
+      await assert.rejects(f.invoke('draft'));
+      const failed = await f.readState();
+      assert(Object.values(failed.releases).every((release) => release.draft));
+      assert(!failed.calls.some((call) => call.includes('--draft=false')));
+      await f.writeState({ ...failed, [key]: false });
+    }
+    await f.invoke('draft');
+    const state = await f.readState();
+    assert.equal(state.created, 1);
+    assert.equal(state.releases[f.appTag].draft, false);
+    assert.equal(state.releases[f.appTag].prerelease, false);
+    assert.deepEqual(
+      state.calls.filter((call) => call.includes('--draft=false')).map((call) => call[2]),
+      [f.appTag],
+    );
+    await assert.rejects(f.invoke('draft'));
+  },
+);
 
-test('all four checked bundles publish together as one regular Nod release', async (t) => {
-  const highlights = '## A synthetic feature\n\nTry it with example files.';
-  for (const { isPublic, updateSourceUrl, rejectBroker = false, reusedRuntime = false } of [
-    { isPublic: false, updateSourceUrl: 'https://releases.example.invalid/nod' },
-    { isPublic: true },
-    { isPublic: true, updateSourceUrl: 'https://releases.example.invalid/nod', rejectBroker: true },
-    { isPublic: true, reusedRuntime: true },
-  ]) {
-    const f = await releaseFixture(t, {
-      isPublic,
-      plan: true,
-      publish: true,
-      updateSourceUrl,
-      highlights,
-    });
-    const target = join(f.root, 'dist/desktop');
-    const arm = join(target, 'arm64');
-    const intel = join(target, 'x64');
-    const windows = join(target, 'win32-x64');
-    const linuxBundle = join(f.root, '.local/synthetic.flatpak');
-    await writeFile(linuxBundle, 'Synthetic Linux Flatpak bundle');
-    await packageLinuxBundle({
-      root: f.root,
-      bundle: linuxBundle,
-      version: f.metadata.version,
-      source: f.source,
-      commit: 'c'.repeat(64),
-    });
-    const linuxRuntimeBytes = Buffer.from('Synthetic Linux runtime archive');
-    const linuxRuntimeDirectory = join(f.assets, 'linux-x64');
-    await mkdir(linuxRuntimeDirectory, { recursive: true });
-    const linuxRuntimeFiles = [
-      'docker-guest.tar.gz',
-      'docker-host/docker/docker',
-      'lima/bin/limactl',
-      'lima/share/lima/lima-guestagent.Linux-x86_64.gz',
-      'manifest.json',
-    ].map((path) => ({ path, bytes: 1, mode: 0o644, sha256: f.digest(path) }));
-    const linuxRuntimeId = f.digest(JSON.stringify(linuxRuntimeFiles));
-    const linuxFingerprint = JSON.parse(
-      (
-        await promisify(execFile)(process.execPath, ['desktop/scripts/runtime-inputs.mjs'], {
-          cwd: f.root,
-          env: { NOD_DESKTOP_TARGET: 'linux-x64' },
-        })
-      ).stdout,
-    ).fingerprint;
-    const linuxRuntimeArchiveName = `nod-Runtime-linux-x64-${linuxRuntimeId.slice(0, 12)}.tar.gz`;
-    const linuxRuntime = {
-      version: 1,
-      platform: 'linux-x64',
-      id: linuxRuntimeId,
-      fingerprint: linuxFingerprint,
-      archive: {
-        file: linuxRuntimeArchiveName,
-        bytes: linuxRuntimeBytes.length,
-        sha256: f.digest(linuxRuntimeBytes),
+test(
+  'all four checked bundles publish together as one regular Nod release',
+  posixOnly,
+  async (t) => {
+    const highlights = '## A synthetic feature\n\nTry it with example files.';
+    for (const { isPublic, updateSourceUrl, rejectBroker = false, reusedRuntime = false } of [
+      { isPublic: false, updateSourceUrl: 'https://releases.example.invalid/nod' },
+      { isPublic: true },
+      {
+        isPublic: true,
+        updateSourceUrl: 'https://releases.example.invalid/nod',
+        rejectBroker: true,
       },
-      files: linuxRuntimeFiles,
-      url: `https://github.com/synthetic/nod/releases/download/${f.appTag}/${linuxRuntimeArchiveName}`,
-    };
-    await writeFile(join(linuxRuntimeDirectory, linuxRuntimeArchiveName), linuxRuntimeBytes);
-    await writeFile(
-      join(linuxRuntimeDirectory, 'runtime-release.json'),
-      JSON.stringify(linuxRuntime),
-    );
-    const names = [
-      'release.json',
-      'runtime-release.json',
-      'update.json',
-      'SHA256SUMS',
-      'signing.cer',
-      'nod-arm64.dmg',
-      'nod-arm64.zip',
-    ];
-    for (const directory of [arm, intel, windows]) await mkdir(directory, { recursive: true });
-    const reusedTag = 'nod-v0.0.9';
-    const armRuntime = reusedRuntime
-      ? {
-          ...f.release,
-          releaseTag: reusedTag,
-          url: `https://github.com/synthetic/nod/releases/download/${reusedTag}/${f.release.archive.file}`,
-        }
-      : f.release;
-    if (reusedRuntime)
-      await writeFile(join(f.output, 'runtime-release.json'), JSON.stringify(armRuntime));
-    for (const name of names) await copyFile(join(f.output, name), join(arm, name));
-    const fingerprint = JSON.parse(
-      (
-        await promisify(execFile)(process.execPath, ['desktop/scripts/runtime-inputs.mjs'], {
-          cwd: f.root,
-          env: {
-            NOD_DESKTOP_TARGET: 'darwin-x64',
-            NOD_SIGNING_MODE: f.release.signing.mode,
-            NOD_SIGNING_IDENTITY: 'Synthetic Nod Signing',
-            NOD_SIGNING_CERTIFICATE_SHA256: f.metadata.signing.certificateSha256,
-          },
-        })
-      ).stdout,
-    ).fingerprint;
-    const runtime = {
-      ...armRuntime,
-      platform: 'darwin-x64',
-      fingerprint,
-      archive: { ...armRuntime.archive, file: armRuntime.archive.file.replace('arm64', 'x64') },
-      ...(isPublic ? { url: armRuntime.url.replace('arm64', 'x64') } : {}),
-    };
-    const metadata = {
-      ...f.metadata,
-      platform: 'darwin-x64',
-      runtime: { fingerprint, id: runtime.id, archive: runtime.archive },
-      disk: { ...f.metadata.disk, file: 'nod-x64.dmg' },
-      update: { ...f.metadata.update, file: 'nod-x64.zip' },
-    };
-    await writeFile(join(intel, 'release.json'), JSON.stringify(metadata));
-    await writeFile(join(intel, 'runtime-release.json'), JSON.stringify(runtime));
-    await writeFile(
-      join(intel, 'update.json'),
-      JSON.stringify({ ...f.feed, url: f.feed.url.replace('arm64', 'x64') }),
-    );
-    await writeFile(
-      join(intel, 'SHA256SUMS'),
-      `${metadata.disk.sha256}  nod-x64.dmg\n${metadata.update.sha256}  nod-x64.zip\n`,
-    );
-    for (const [old, next] of [
-      ['signing.cer', 'signing.cer'],
-      ['nod-arm64.dmg', 'nod-x64.dmg'],
-      ['nod-arm64.zip', 'nod-x64.zip'],
-    ])
-      await copyFile(join(arm, old), join(intel, next));
-    await mkdir(join(f.assets, 'x64'), { recursive: true });
-    await copyFile(
-      join(f.assets, f.release.archive.file),
-      join(f.assets, 'x64', runtime.archive.file),
-    );
-    if (reusedRuntime) {
-      const oldAssets = [
-        [armRuntime.archive.file, await readFile(join(f.assets, armRuntime.archive.file))],
-        [runtime.archive.file, await readFile(join(f.assets, 'x64', runtime.archive.file))],
-        [
-          `runtime-darwin-arm64-${armRuntime.fingerprint}.json`,
-          Buffer.from(JSON.stringify(armRuntime)),
-        ],
-        [`runtime-darwin-x64-${runtime.fingerprint}.json`, Buffer.from(JSON.stringify(runtime))],
-      ];
-      const state = await f.readState();
-      state.releases[reusedTag] = {
-        id: 90,
-        tag_name: reusedTag,
-        target_commitish: f.source,
-        draft: false,
-        prerelease: false,
-        assets: oldAssets.map(([name, bytes], index) => ({
-          id: index + 1,
-          name,
-          size: bytes.length,
-          digest: `sha256:${f.digest(bytes)}`,
-          state: 'uploaded',
-        })),
+      { isPublic: true, reusedRuntime: true },
+    ]) {
+      const f = await releaseFixture(t, {
+        isPublic,
+        plan: true,
+        publish: true,
+        updateSourceUrl,
+        highlights,
+      });
+      const target = join(f.root, 'dist/desktop');
+      const arm = join(target, 'arm64');
+      const intel = join(target, 'x64');
+      const windows = join(target, 'win32-x64');
+      const linuxBundle = join(f.root, '.local/synthetic.flatpak');
+      await writeFile(linuxBundle, 'Synthetic Linux Flatpak bundle');
+      await packageLinuxBundle({
+        root: f.root,
+        bundle: linuxBundle,
+        version: f.metadata.version,
+        source: f.source,
+        commit: 'c'.repeat(64),
+      });
+      const linuxRuntimeBytes = Buffer.from('Synthetic Linux runtime archive');
+      const linuxRuntimeDirectory = join(f.assets, 'linux-x64');
+      await mkdir(linuxRuntimeDirectory, { recursive: true });
+      const linuxRuntimeFiles = [
+        'docker-guest.tar.gz',
+        'docker-host/docker/docker',
+        'lima/bin/limactl',
+        'lima/share/lima/lima-guestagent.Linux-x86_64.gz',
+        'manifest.json',
+      ].map((path) => ({ path, bytes: 1, mode: 0o644, sha256: f.digest(path) }));
+      const linuxRuntimeId = f.digest(JSON.stringify(linuxRuntimeFiles));
+      const linuxFingerprint = JSON.parse(
+        (
+          await promisify(execFile)(process.execPath, ['desktop/scripts/runtime-inputs.mjs'], {
+            cwd: f.root,
+            env: { NOD_DESKTOP_TARGET: 'linux-x64' },
+          })
+        ).stdout,
+      ).fingerprint;
+      const linuxRuntimeArchiveName = `nod-Runtime-linux-x64-${linuxRuntimeId.slice(0, 12)}.tar.gz`;
+      const linuxRuntime = {
+        version: 1,
+        platform: 'linux-x64',
+        id: linuxRuntimeId,
+        fingerprint: linuxFingerprint,
+        archive: {
+          file: linuxRuntimeArchiveName,
+          bytes: linuxRuntimeBytes.length,
+          sha256: f.digest(linuxRuntimeBytes),
+        },
+        files: linuxRuntimeFiles,
+        url: `https://github.com/synthetic/nod/releases/download/${f.appTag}/${linuxRuntimeArchiveName}`,
       };
-      for (const [name, bytes] of oldAssets)
-        state.contents[`${reusedTag}/${name}`] = bytes.toString('base64');
-      await f.writeState(state);
-    }
-    const installer = Buffer.from('Synthetic Windows installer');
-    const pack = Buffer.from('Synthetic Windows runtime');
-    const win = {
-      platform: 'win32-x64',
-      version: f.metadata.version,
-      source: f.source,
-      updateSourceUrl: f.metadata.updateSourceUrl,
-      signing: { mode: 'artifact-signing' },
-      installer: {
-        file: 'nod-Setup-x64.exe',
-        bytes: installer.length,
-        sha256: f.digest(installer),
-      },
-      runtime: { file: 'nod-Runtime-win32-x64.tar.gz', bytes: pack.length, sha256: f.digest(pack) },
-    };
-    await writeFile(join(windows, win.installer.file), installer);
-    await writeFile(join(windows, win.runtime.file), pack);
-    await writeFile(join(windows, 'release-win32-x64.json'), JSON.stringify(win));
-    const windowsFingerprint = JSON.parse(
-      (
-        await promisify(execFile)(process.execPath, ['desktop/scripts/runtime-inputs.mjs'], {
-          cwd: f.root,
-          env: { NOD_DESKTOP_TARGET: 'win32-x64' },
-        })
-      ).stdout,
-    ).fingerprint;
-    const windowsManifest = `runtime-win32-x64-${windowsFingerprint}.json`;
-    const windowsRuntime = {
-      version: 1,
-      platform: 'win32-x64',
-      images: [],
-      guest: { file: 'guest.tar.gz', bytes: pack.length, sha256: win.runtime.sha256 },
-      fingerprint: windowsFingerprint,
-    };
-    await writeFile(join(windows, windowsManifest), JSON.stringify(windowsRuntime));
-    const receipt = Object.fromEntries(
-      [
-        'installed',
-        'signatures',
-        'engine',
-        'wsl',
-        'application',
-        'browser',
-        'workspaceFiles',
-        'reopened',
-      ].map((key) => [key, true]),
-    );
-    await writeFile(
-      join(windows, 'SHA256SUMS'),
-      `${win.installer.sha256}  ${win.installer.file}\n${win.runtime.sha256}  ${win.runtime.file}\n`,
-    );
-    await writeFile(join(windows, 'windows-check.json'), JSON.stringify(receipt));
-    if (rejectBroker) {
-      await assert.rejects(f.invoke('draft-all'), /private update service/);
-      assert.equal((await f.readState()).created, 0);
-      continue;
-    }
-    {
-      for (const missing of ['reopened', 'signatures']) {
-        await writeFile(
-          join(windows, 'windows-check.json'),
-          JSON.stringify({ ...receipt, [missing]: false }),
-        );
-        await assert.rejects(f.invoke('draft-all'));
-        assert.equal((await f.readState()).created, 0);
-      }
-      await writeFile(join(windows, 'windows-check.json'), JSON.stringify(receipt));
-      await f.invoke('stage-all');
-      assert.equal((await f.readState()).created, 0);
-      const subjects = await readFile(join(f.root, '.local/release-SHA256SUMS'), 'utf8');
-      assert(subjects.includes(`${win.installer.sha256}  ${win.installer.file}\n`));
-      assert(subjects.includes(`${win.runtime.sha256}  ${win.runtime.file}\n`));
-      const linuxManifestPath = join(target, 'linux-x64/release-linux-x64.json');
-      const linuxManifest = await readFile(linuxManifestPath, 'utf8');
-      assert(subjects.includes('nod-linux-x64.flatpak\n'));
-      await writeFile(linuxManifestPath, linuxManifest.replace(f.source, 'd'.repeat(40)));
-      await assert.rejects(f.invoke('draft-all'), /Linux release does not match/);
-      assert.equal((await f.readState()).created, 0);
-      await writeFile(linuxManifestPath, linuxManifest);
-      const linuxRuntimePath = join(linuxRuntimeDirectory, 'runtime-release.json');
+      await writeFile(join(linuxRuntimeDirectory, linuxRuntimeArchiveName), linuxRuntimeBytes);
       await writeFile(
-        linuxRuntimePath,
-        JSON.stringify({ ...linuxRuntime, url: linuxRuntime.url.replace(f.appTag, 'nod-v0.0.1') }),
+        join(linuxRuntimeDirectory, 'runtime-release.json'),
+        JSON.stringify(linuxRuntime),
       );
-      await assert.rejects(f.invoke('draft-all'), /Linux runtime descriptor does not match/);
-      assert.equal((await f.readState()).created, 0);
-      await writeFile(linuxRuntimePath, JSON.stringify(linuxRuntime));
-      assert(subjects.includes('nod-install.sh'));
-      assert(subjects.includes('nod-install.ps1'));
-      await writeFile(join(intel, 'nod-x64.zip'), 'Corrupt Intel ZIP');
-      await assert.rejects(f.invoke('draft-all'));
-      assert.equal((await f.readState()).created, 0);
-      assert.equal((await f.readState()).releases[f.appTag], undefined);
-      await copyFile(join(arm, 'nod-arm64.zip'), join(intel, 'nod-x64.zip'));
-      await writeFile(
-        join(windows, windowsManifest),
-        JSON.stringify({
-          ...windowsRuntime,
-          guest: { ...windowsRuntime.guest, sha256: win.installer.sha256 },
-        }),
-      );
-      await assert.rejects(f.invoke('draft-all'), /Windows runtime does not match/);
-      await writeFile(join(windows, windowsManifest), JSON.stringify(windowsRuntime));
-      for (const name of [
+      const names = [
+        'release.json',
+        'runtime-release.json',
+        'update.json',
+        'SHA256SUMS',
+        'signing.cer',
         'nod-arm64.dmg',
         'nod-arm64.zip',
-        'nod-x64.dmg',
-        'nod-x64.zip',
-        win.installer.file,
-        win.runtime.file,
-        'nod-linux-x64.flatpak',
-        linuxRuntimeArchiveName,
-      ]) {
-        await f.writeState({ ...(await f.readState()), corruptDownload: name });
-        await assert.rejects(f.invoke('draft-all'), /failed its checksum/);
-        assert.equal((await f.readState()).releases[f.appTag].draft, true);
-      }
-      await f.writeState({ ...(await f.readState()), corruptDownload: undefined });
-      if (isPublic) {
-        await f.writeState({ ...(await f.readState()), failPublicDownload: true });
-        await assert.rejects(f.invoke('draft-all'));
-        assert.equal((await f.readState()).releases[f.appTag].draft, true);
-        await f.writeState({ ...(await f.readState()), failPublicDownload: false });
-      } else {
-        for (const hidden of [runtime.archive.file, win.runtime.file]) {
-          await f.writeState({ ...(await f.readState()), brokerHides: [hidden] });
-          await assert.rejects(f.invoke('draft-all'));
-          assert.equal((await f.readState()).releases[f.appTag].draft, true);
-        }
-        await f.writeState({ ...(await f.readState()), brokerHides: [] });
-      }
-    }
-    if (reusedRuntime) {
-      const missingHead = armRuntime.url;
-      await f.writeState({ ...(await f.readState()), missingHead });
-      await assert.rejects(f.invoke('draft-all'), /runtime archive is unavailable/);
-      assert.equal((await f.readState()).releases[f.appTag].draft, true);
-      await f.writeState({ ...(await f.readState()), missingHead: undefined });
-    }
-    if (isPublic && !reusedRuntime) {
-      const staleName = 'stale-unverified-runtime.tar.gz';
-      const staleBytes = Buffer.from('Old draft asset');
-      const state = await f.readState();
-      const publishCount = state.calls.filter((call) => call.includes('--draft=false')).length;
-      state.assetIds = (state.assetIds || 0) + 1;
-      state.releases[f.appTag].assets.push({
-        id: state.assetIds,
-        name: staleName,
-        size: staleBytes.length,
-        digest: `sha256:${f.digest(staleBytes)}`,
-        state: 'uploaded',
-      });
-      state.contents[`${f.appTag}/${staleName}`] = staleBytes.toString('base64');
-      await f.writeState(state);
-      await assert.rejects(f.invoke('draft-all'), /outside the checked build/);
-      const rejected = await f.readState();
-      assert.equal(rejected.releases[f.appTag].draft, true);
-      assert.equal(
-        rejected.calls.filter((call) => call.includes('--draft=false')).length,
-        publishCount,
+      ];
+      for (const directory of [arm, intel, windows]) await mkdir(directory, { recursive: true });
+      const reusedTag = 'nod-v0.0.9';
+      const armRuntime = reusedRuntime
+        ? {
+            ...f.release,
+            releaseTag: reusedTag,
+            url: `https://github.com/synthetic/nod/releases/download/${reusedTag}/${f.release.archive.file}`,
+          }
+        : f.release;
+      if (reusedRuntime)
+        await writeFile(join(f.output, 'runtime-release.json'), JSON.stringify(armRuntime));
+      for (const name of names) await copyFile(join(f.output, name), join(arm, name));
+      const fingerprint = JSON.parse(
+        (
+          await promisify(execFile)(process.execPath, ['desktop/scripts/runtime-inputs.mjs'], {
+            cwd: f.root,
+            env: {
+              NOD_DESKTOP_TARGET: 'darwin-x64',
+              NOD_SIGNING_MODE: f.release.signing.mode,
+              NOD_SIGNING_IDENTITY: 'Synthetic Nod Signing',
+              NOD_SIGNING_CERTIFICATE_SHA256: f.metadata.signing.certificateSha256,
+            },
+          })
+        ).stdout,
+      ).fingerprint;
+      const runtime = {
+        ...armRuntime,
+        platform: 'darwin-x64',
+        fingerprint,
+        archive: { ...armRuntime.archive, file: armRuntime.archive.file.replace('arm64', 'x64') },
+        ...(isPublic ? { url: armRuntime.url.replace('arm64', 'x64') } : {}),
+      };
+      const metadata = {
+        ...f.metadata,
+        platform: 'darwin-x64',
+        runtime: { fingerprint, id: runtime.id, archive: runtime.archive },
+        disk: { ...f.metadata.disk, file: 'nod-x64.dmg' },
+        update: { ...f.metadata.update, file: 'nod-x64.zip' },
+      };
+      await writeFile(join(intel, 'release.json'), JSON.stringify(metadata));
+      await writeFile(join(intel, 'runtime-release.json'), JSON.stringify(runtime));
+      await writeFile(
+        join(intel, 'update.json'),
+        JSON.stringify({ ...f.feed, url: f.feed.url.replace('arm64', 'x64') }),
       );
-      rejected.releases[f.appTag].assets = rejected.releases[f.appTag].assets.filter(
-        (asset) => asset.name !== staleName,
+      await writeFile(
+        join(intel, 'SHA256SUMS'),
+        `${metadata.disk.sha256}  nod-x64.dmg\n${metadata.update.sha256}  nod-x64.zip\n`,
       );
-      delete rejected.contents[`${f.appTag}/${staleName}`];
-      await f.writeState(rejected);
-    }
-    if (!isPublic) {
-      for (const [transition, published] of [
-        ['publicOnUpload', 0],
-        ['publicOnPublish', 1],
-      ]) {
-        const state = await f.readState();
-        const publishCount = state.calls.filter((call) => call.includes('--draft=false')).length;
-        await f.writeState({ ...state, [transition]: true });
-        await assert.rejects(f.invoke('draft-all'), /does not match repository visibility/);
-        const rejected = await f.readState();
-        assert.equal(rejected.releases[f.appTag].draft, true);
-        assert.equal(rejected.private, false);
-        assert.equal(
-          rejected.calls.filter((call) => call.includes('--draft=false')).length,
-          publishCount + published,
-        );
-        await f.writeState({ ...rejected, private: true, [transition]: false });
-      }
-    }
-    await f.invoke('draft-all');
-    const completed = await f.readState();
-    assert.equal(completed.created, 1);
-    assert.equal(completed.releases[f.appTag].draft, false);
-    assert.equal(completed.releases[f.appTag].prerelease, false);
-    assert(
-      completed.releases[f.appTag].body.startsWith(`${syntheticVideoUrl}\n\n${highlights}\n\n`),
-    );
-    assert.deepEqual(
-      completed.calls.filter((call) => call.includes('--draft=false')).map((call) => call[2]),
-      Array(isPublic ? 2 : 4).fill(f.appTag),
-    );
-    for (const name of [
-      'nod-arm64.dmg',
-      'nod-x64.dmg',
-      'nod-Setup-x64.exe',
-      'release-linux-x64.json',
-      'SHA256SUMS-linux-x64',
-      'nod-linux-x64.flatpak',
-      linuxRuntimeArchiveName,
-      ...(!reusedRuntime ? [runtime.archive.file, f.release.archive.file] : []),
-      win.runtime.file,
-      windowsManifest,
-      'nod-install.sh',
-      'nod-install.ps1',
-    ])
-      assert(completed.releases[f.appTag].assets.some((asset) => asset.name === name));
-    if (isPublic && !updateSourceUrl) {
-      assert(
-        completed.calls.some(
-          (call) =>
-            call[0] === 'fetch' &&
-            call[1] === 'GET' &&
-            call[2].includes('/releases/latest/download/release.json'),
-        ),
-      );
-      assert(
-        !completed.calls.some(
-          (call) => call[0] === 'fetch' && call[2].startsWith('https://api.github.com/'),
-        ),
-      );
-      assert(
-        completed.calls.every(
-          (call) =>
-            call[0] !== 'fetch' ||
-            !call[2].startsWith('https://github.com/synthetic/nod/') ||
-            call[3] === false,
-        ),
-      );
-      const checkedAssets = completed.calls
-        .filter((call) => call[0] === 'fetch' && call[1] === 'HEAD' && call[3] === false)
-        .map((call) => call[2].split('/').at(-1));
-      const expectedChecked = new Set(
-        completed.releases[f.appTag].assets.map((asset) => asset.name),
+      for (const [old, next] of [
+        ['signing.cer', 'signing.cer'],
+        ['nod-arm64.dmg', 'nod-x64.dmg'],
+        ['nod-arm64.zip', 'nod-x64.zip'],
+      ])
+        await copyFile(join(arm, old), join(intel, next));
+      await mkdir(join(f.assets, 'x64'), { recursive: true });
+      await copyFile(
+        join(f.assets, f.release.archive.file),
+        join(f.assets, 'x64', runtime.archive.file),
       );
       if (reusedRuntime) {
-        expectedChecked.add(armRuntime.archive.file);
-        expectedChecked.add(runtime.archive.file);
+        const oldAssets = [
+          [armRuntime.archive.file, await readFile(join(f.assets, armRuntime.archive.file))],
+          [runtime.archive.file, await readFile(join(f.assets, 'x64', runtime.archive.file))],
+          [
+            `runtime-darwin-arm64-${armRuntime.fingerprint}.json`,
+            Buffer.from(JSON.stringify(armRuntime)),
+          ],
+          [`runtime-darwin-x64-${runtime.fingerprint}.json`, Buffer.from(JSON.stringify(runtime))],
+        ];
+        const state = await f.readState();
+        state.releases[reusedTag] = {
+          id: 90,
+          tag_name: reusedTag,
+          target_commitish: f.source,
+          draft: false,
+          prerelease: false,
+          assets: oldAssets.map(([name, bytes], index) => ({
+            id: index + 1,
+            name,
+            size: bytes.length,
+            digest: `sha256:${f.digest(bytes)}`,
+            state: 'uploaded',
+          })),
+        };
+        for (const [name, bytes] of oldAssets)
+          state.contents[`${reusedTag}/${name}`] = bytes.toString('base64');
+        await f.writeState(state);
       }
-      assert.deepEqual(new Set(checkedAssets), expectedChecked);
-    }
-  }
-});
-
-test('a reused Windows runtime must match its published manifest and asset digest', async (t) => {
-  const f = await releaseFixture(t);
-  const fingerprint = f.digest('Synthetic Windows runtime inputs');
-  const name = `runtime-win32-x64-${fingerprint}.json`;
-  const pack = Buffer.from('Synthetic Windows runtime');
-  const manifest = {
-    version: 1,
-    platform: 'win32-x64',
-    images: [{ name: 'browser', id: `sha256:${f.digest('browser')}` }],
-    guest: { file: 'guest.tar.gz', bytes: pack.length, expandedBytes: 99, sha256: f.digest(pack) },
-    fingerprint,
-  };
-  const publish = async (
-    bytes,
-    draft = false,
-    asset = { digest: f.digest(pack), size: pack.length },
-  ) => {
-    const state = await f.readState();
-    state.releases['nod-v0.0.9'] = {
-      id: 90,
-      tag_name: 'nod-v0.0.9',
-      draft,
-      assets: [
-        { name, size: 1, digest: `sha256:${f.digest(JSON.stringify(manifest))}` },
-        {
-          name: 'nod-Runtime-win32-x64.tar.gz',
-          size: asset.size,
-          digest: `sha256:${asset.digest}`,
+      const installer = Buffer.from('Synthetic Windows installer');
+      const pack = Buffer.from('Synthetic Windows runtime');
+      const win = {
+        platform: 'win32-x64',
+        version: f.metadata.version,
+        source: f.source,
+        updateSourceUrl: f.metadata.updateSourceUrl,
+        signing: { mode: 'artifact-signing' },
+        installer: {
+          file: 'nod-Setup-x64.exe',
+          bytes: installer.length,
+          sha256: f.digest(installer),
         },
-      ],
+        runtime: {
+          file: 'nod-Runtime-win32-x64.tar.gz',
+          bytes: pack.length,
+          sha256: f.digest(pack),
+        },
+      };
+      await writeFile(join(windows, win.installer.file), installer);
+      await writeFile(join(windows, win.runtime.file), pack);
+      await writeFile(join(windows, 'release-win32-x64.json'), JSON.stringify(win));
+      const windowsFingerprint = JSON.parse(
+        (
+          await promisify(execFile)(process.execPath, ['desktop/scripts/runtime-inputs.mjs'], {
+            cwd: f.root,
+            env: { NOD_DESKTOP_TARGET: 'win32-x64' },
+          })
+        ).stdout,
+      ).fingerprint;
+      const windowsManifest = `runtime-win32-x64-${windowsFingerprint}.json`;
+      const windowsRuntime = {
+        version: 1,
+        platform: 'win32-x64',
+        images: [],
+        guest: { file: 'guest.tar.gz', bytes: pack.length, sha256: win.runtime.sha256 },
+        fingerprint: windowsFingerprint,
+      };
+      await writeFile(join(windows, windowsManifest), JSON.stringify(windowsRuntime));
+      const receipt = Object.fromEntries(
+        [
+          'installed',
+          'signatures',
+          'engine',
+          'wsl',
+          'application',
+          'browser',
+          'workspaceFiles',
+          'reopened',
+        ].map((key) => [key, true]),
+      );
+      await writeFile(
+        join(windows, 'SHA256SUMS'),
+        `${win.installer.sha256}  ${win.installer.file}\n${win.runtime.sha256}  ${win.runtime.file}\n`,
+      );
+      await writeFile(join(windows, 'windows-check.json'), JSON.stringify(receipt));
+      if (rejectBroker) {
+        await assert.rejects(f.invoke('draft-all'), /private update service/);
+        assert.equal((await f.readState()).created, 0);
+        continue;
+      }
+      {
+        for (const missing of ['reopened', 'signatures']) {
+          await writeFile(
+            join(windows, 'windows-check.json'),
+            JSON.stringify({ ...receipt, [missing]: false }),
+          );
+          await assert.rejects(f.invoke('draft-all'));
+          assert.equal((await f.readState()).created, 0);
+        }
+        await writeFile(join(windows, 'windows-check.json'), JSON.stringify(receipt));
+        await f.invoke('stage-all');
+        assert.equal((await f.readState()).created, 0);
+        const subjects = await readFile(join(f.root, '.local/release-SHA256SUMS'), 'utf8');
+        assert(subjects.includes(`${win.installer.sha256}  ${win.installer.file}\n`));
+        assert(subjects.includes(`${win.runtime.sha256}  ${win.runtime.file}\n`));
+        const linuxManifestPath = join(target, 'linux-x64/release-linux-x64.json');
+        const linuxManifest = await readFile(linuxManifestPath, 'utf8');
+        assert(subjects.includes('nod-linux-x64.flatpak\n'));
+        await writeFile(linuxManifestPath, linuxManifest.replace(f.source, 'd'.repeat(40)));
+        await assert.rejects(f.invoke('draft-all'), /Linux release does not match/);
+        assert.equal((await f.readState()).created, 0);
+        await writeFile(linuxManifestPath, linuxManifest);
+        const linuxRuntimePath = join(linuxRuntimeDirectory, 'runtime-release.json');
+        await writeFile(
+          linuxRuntimePath,
+          JSON.stringify({
+            ...linuxRuntime,
+            url: linuxRuntime.url.replace(f.appTag, 'nod-v0.0.1'),
+          }),
+        );
+        await assert.rejects(f.invoke('draft-all'), /Linux runtime descriptor does not match/);
+        assert.equal((await f.readState()).created, 0);
+        await writeFile(linuxRuntimePath, JSON.stringify(linuxRuntime));
+        assert(subjects.includes('nod-install.sh'));
+        assert(subjects.includes('nod-install.ps1'));
+        await writeFile(join(intel, 'nod-x64.zip'), 'Corrupt Intel ZIP');
+        await assert.rejects(f.invoke('draft-all'));
+        assert.equal((await f.readState()).created, 0);
+        assert.equal((await f.readState()).releases[f.appTag], undefined);
+        await copyFile(join(arm, 'nod-arm64.zip'), join(intel, 'nod-x64.zip'));
+        await writeFile(
+          join(windows, windowsManifest),
+          JSON.stringify({
+            ...windowsRuntime,
+            guest: { ...windowsRuntime.guest, sha256: win.installer.sha256 },
+          }),
+        );
+        await assert.rejects(f.invoke('draft-all'), /Windows runtime does not match/);
+        await writeFile(join(windows, windowsManifest), JSON.stringify(windowsRuntime));
+        for (const name of [
+          'nod-arm64.dmg',
+          'nod-arm64.zip',
+          'nod-x64.dmg',
+          'nod-x64.zip',
+          win.installer.file,
+          win.runtime.file,
+          'nod-linux-x64.flatpak',
+          linuxRuntimeArchiveName,
+        ]) {
+          await f.writeState({ ...(await f.readState()), corruptDownload: name });
+          await assert.rejects(f.invoke('draft-all'), /failed its checksum/);
+          assert.equal((await f.readState()).releases[f.appTag].draft, true);
+        }
+        await f.writeState({ ...(await f.readState()), corruptDownload: undefined });
+        if (isPublic) {
+          await f.writeState({ ...(await f.readState()), failPublicDownload: true });
+          await assert.rejects(f.invoke('draft-all'));
+          assert.equal((await f.readState()).releases[f.appTag].draft, true);
+          await f.writeState({ ...(await f.readState()), failPublicDownload: false });
+        } else {
+          for (const hidden of [runtime.archive.file, win.runtime.file]) {
+            await f.writeState({ ...(await f.readState()), brokerHides: [hidden] });
+            await assert.rejects(f.invoke('draft-all'));
+            assert.equal((await f.readState()).releases[f.appTag].draft, true);
+          }
+          await f.writeState({ ...(await f.readState()), brokerHides: [] });
+        }
+      }
+      if (reusedRuntime) {
+        const missingHead = armRuntime.url;
+        await f.writeState({ ...(await f.readState()), missingHead });
+        await assert.rejects(f.invoke('draft-all'), /runtime archive is unavailable/);
+        assert.equal((await f.readState()).releases[f.appTag].draft, true);
+        await f.writeState({ ...(await f.readState()), missingHead: undefined });
+      }
+      if (isPublic && !reusedRuntime) {
+        const staleName = 'stale-unverified-runtime.tar.gz';
+        const staleBytes = Buffer.from('Old draft asset');
+        const state = await f.readState();
+        const publishCount = state.calls.filter((call) => call.includes('--draft=false')).length;
+        state.assetIds = (state.assetIds || 0) + 1;
+        state.releases[f.appTag].assets.push({
+          id: state.assetIds,
+          name: staleName,
+          size: staleBytes.length,
+          digest: `sha256:${f.digest(staleBytes)}`,
+          state: 'uploaded',
+        });
+        state.contents[`${f.appTag}/${staleName}`] = staleBytes.toString('base64');
+        await f.writeState(state);
+        await assert.rejects(f.invoke('draft-all'), /outside the checked build/);
+        const rejected = await f.readState();
+        assert.equal(rejected.releases[f.appTag].draft, true);
+        assert.equal(
+          rejected.calls.filter((call) => call.includes('--draft=false')).length,
+          publishCount,
+        );
+        rejected.releases[f.appTag].assets = rejected.releases[f.appTag].assets.filter(
+          (asset) => asset.name !== staleName,
+        );
+        delete rejected.contents[`${f.appTag}/${staleName}`];
+        await f.writeState(rejected);
+      }
+      if (!isPublic) {
+        for (const [transition, published] of [
+          ['publicOnUpload', 0],
+          ['publicOnPublish', 1],
+        ]) {
+          const state = await f.readState();
+          const publishCount = state.calls.filter((call) => call.includes('--draft=false')).length;
+          await f.writeState({ ...state, [transition]: true });
+          await assert.rejects(f.invoke('draft-all'), /does not match repository visibility/);
+          const rejected = await f.readState();
+          assert.equal(rejected.releases[f.appTag].draft, true);
+          assert.equal(rejected.private, false);
+          assert.equal(
+            rejected.calls.filter((call) => call.includes('--draft=false')).length,
+            publishCount + published,
+          );
+          await f.writeState({ ...rejected, private: true, [transition]: false });
+        }
+      }
+      await f.invoke('draft-all');
+      const completed = await f.readState();
+      assert.equal(completed.created, 1);
+      assert.equal(completed.releases[f.appTag].draft, false);
+      assert.equal(completed.releases[f.appTag].prerelease, false);
+      assert(
+        completed.releases[f.appTag].body.startsWith(`${syntheticVideoUrl}\n\n${highlights}\n\n`),
+      );
+      assert.deepEqual(
+        completed.calls.filter((call) => call.includes('--draft=false')).map((call) => call[2]),
+        Array(isPublic ? 2 : 4).fill(f.appTag),
+      );
+      for (const name of [
+        'nod-arm64.dmg',
+        'nod-x64.dmg',
+        'nod-Setup-x64.exe',
+        'release-linux-x64.json',
+        'SHA256SUMS-linux-x64',
+        'nod-linux-x64.flatpak',
+        linuxRuntimeArchiveName,
+        ...(!reusedRuntime ? [runtime.archive.file, f.release.archive.file] : []),
+        win.runtime.file,
+        windowsManifest,
+        'nod-install.sh',
+        'nod-install.ps1',
+      ])
+        assert(completed.releases[f.appTag].assets.some((asset) => asset.name === name));
+      if (isPublic && !updateSourceUrl) {
+        assert(
+          completed.calls.some(
+            (call) =>
+              call[0] === 'fetch' &&
+              call[1] === 'GET' &&
+              call[2].includes('/releases/latest/download/release.json'),
+          ),
+        );
+        assert(
+          !completed.calls.some(
+            (call) => call[0] === 'fetch' && call[2].startsWith('https://api.github.com/'),
+          ),
+        );
+        assert(
+          completed.calls.every(
+            (call) =>
+              call[0] !== 'fetch' ||
+              !call[2].startsWith('https://github.com/synthetic/nod/') ||
+              call[3] === false,
+          ),
+        );
+        const checkedAssets = completed.calls
+          .filter((call) => call[0] === 'fetch' && call[1] === 'HEAD' && call[3] === false)
+          .map((call) => call[2].split('/').at(-1));
+        const expectedChecked = new Set(
+          completed.releases[f.appTag].assets.map((asset) => asset.name),
+        );
+        if (reusedRuntime) {
+          expectedChecked.add(armRuntime.archive.file);
+          expectedChecked.add(runtime.archive.file);
+        }
+        assert.deepEqual(new Set(checkedAssets), expectedChecked);
+      }
+    }
+  },
+);
+
+test(
+  'a reused Windows runtime must match its published manifest and asset digest',
+  posixOnly,
+  async (t) => {
+    const f = await releaseFixture(t);
+    const fingerprint = f.digest('Synthetic Windows runtime inputs');
+    const name = `runtime-win32-x64-${fingerprint}.json`;
+    const pack = Buffer.from('Synthetic Windows runtime');
+    const manifest = {
+      version: 1,
+      platform: 'win32-x64',
+      images: [{ name: 'browser', id: `sha256:${f.digest('browser')}` }],
+      guest: {
+        file: 'guest.tar.gz',
+        bytes: pack.length,
+        expandedBytes: 99,
+        sha256: f.digest(pack),
+      },
+      fingerprint,
     };
-    state.contents[`nod-v0.0.9/${name}`] = Buffer.from(JSON.stringify(manifest)).toString('base64');
-    state.contents['nod-v0.0.9/nod-Runtime-win32-x64.tar.gz'] = bytes.toString('base64');
-    await f.writeState(state);
-  };
-  const reuse = () =>
-    f.invoke('reuse-windows-runtime', false, {
-      NOD_WINDOWS_RUNTIME_TAG: 'nod-v0.0.9',
-      NOD_WINDOWS_RUNTIME_FINGERPRINT: fingerprint,
-    });
-  const assets = join(f.root, '.local/windows-runtime-assets');
-  await publish(Buffer.from('Tampered Windows runtime!'));
-  await assert.rejects(reuse(), /Windows runtime does not match/);
-  await assert.rejects(stat(join(assets, 'guest.tar.gz')));
-  for (const asset of [
-    { digest: f.digest('Another Windows runtime'), size: pack.length },
-    { digest: f.digest(pack), size: pack.length + 1 },
-  ]) {
-    await publish(pack, false, asset);
+    const publish = async (
+      bytes,
+      draft = false,
+      asset = { digest: f.digest(pack), size: pack.length },
+    ) => {
+      const state = await f.readState();
+      state.releases['nod-v0.0.9'] = {
+        id: 90,
+        tag_name: 'nod-v0.0.9',
+        draft,
+        assets: [
+          { name, size: 1, digest: `sha256:${f.digest(JSON.stringify(manifest))}` },
+          {
+            name: 'nod-Runtime-win32-x64.tar.gz',
+            size: asset.size,
+            digest: `sha256:${asset.digest}`,
+          },
+        ],
+      };
+      state.contents[`nod-v0.0.9/${name}`] = Buffer.from(JSON.stringify(manifest)).toString(
+        'base64',
+      );
+      state.contents['nod-v0.0.9/nod-Runtime-win32-x64.tar.gz'] = bytes.toString('base64');
+      await f.writeState(state);
+    };
+    const reuse = () =>
+      f.invoke('reuse-windows-runtime', false, {
+        NOD_WINDOWS_RUNTIME_TAG: 'nod-v0.0.9',
+        NOD_WINDOWS_RUNTIME_FINGERPRINT: fingerprint,
+      });
+    const assets = join(f.root, '.local/windows-runtime-assets');
+    await publish(Buffer.from('Tampered Windows runtime!'));
     await assert.rejects(reuse(), /Windows runtime does not match/);
     await assert.rejects(stat(join(assets, 'guest.tar.gz')));
-  }
-  await publish(pack, true);
-  await assert.rejects(reuse(), /reused Windows runtime is unavailable/);
-  await publish(pack);
-  await reuse();
-  assert.deepEqual(await readFile(join(assets, 'guest.tar.gz')), pack);
-  const saved = { ...manifest };
-  delete saved.fingerprint;
-  assert.deepEqual(JSON.parse(await readFile(join(assets, 'manifest.json'), 'utf8')), saved);
-});
+    for (const asset of [
+      { digest: f.digest('Another Windows runtime'), size: pack.length },
+      { digest: f.digest(pack), size: pack.length + 1 },
+    ]) {
+      await publish(pack, false, asset);
+      await assert.rejects(reuse(), /Windows runtime does not match/);
+      await assert.rejects(stat(join(assets, 'guest.tar.gz')));
+    }
+    await publish(pack, true);
+    await assert.rejects(reuse(), /reused Windows runtime is unavailable/);
+    await publish(pack);
+    await reuse();
+    assert.deepEqual(await readFile(join(assets, 'guest.tar.gz')), pack);
+    const saved = { ...manifest };
+    delete saved.fingerprint;
+    assert.deepEqual(JSON.parse(await readFile(join(assets, 'manifest.json'), 'utf8')), saved);
+  },
+);
 
 test('bundle copy includes explicit release assets under .local while excluding private descendants', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'nod-bundle-copy-'));
@@ -2610,69 +2677,77 @@ test('runtime extraction rejects traversal, symlinks and oversized content witho
   }
 });
 
-test('first-run runtime resolves its exact download after a cache miss and restarts offline', async (t) => {
-  const options = await fixture(t);
-  const signal = new AbortController().signal;
-  const requests = [];
-  const bytes = await readFile(options.archivePath);
-  let resolutions = 0;
-  const installed = await ensureRuntimeAssets({
-    ...options,
-    signal,
-    resolveDownloadUrl: async (release, receivedSignal) => {
-      assert.deepEqual(release, options.release);
-      assert.equal(receivedSignal, signal);
-      resolutions++;
-      return 'https://releases.example.invalid/exact-runtime';
-    },
-    fetch: async (url) => {
-      requests.push(url);
-      return requests.length === 1
-        ? new Response(null, {
-            status: 302,
-            headers: { location: 'https://assets.example.invalid/exact-runtime' },
-          })
-        : new Response(bytes);
-    },
-  });
-  assert.equal(resolutions, 1);
-  assert.equal(await findRuntimeAssets(options), installed);
-  const offline = async () => {
-    throw new Error('A verified cache must not access the network.');
-  };
-  assert.equal(
-    await ensureRuntimeAssets({ ...options, resolveDownloadUrl: offline, fetch: offline }),
-    installed,
-  );
-});
-
-test('runtime installation refuses insufficient storage without removing saved caches and can retry', async (t) => {
-  const options = await fixture(t);
-  const saved = join(options.cacheRoot, 'previous-runtime');
-  await mkdir(saved, { recursive: true });
-  await writeFile(join(saved, 'saved'), 'preserved');
-  const archiveHash = await assetHash(options.archivePath);
-  await assert.rejects(
-    installRuntimeArchive({
+test(
+  'first-run runtime resolves its exact download after a cache miss and restarts offline',
+  posixOnly,
+  async (t) => {
+    const options = await fixture(t);
+    const signal = new AbortController().signal;
+    const requests = [];
+    const bytes = await readFile(options.archivePath);
+    let resolutions = 0;
+    const installed = await ensureRuntimeAssets({
       ...options,
-      inspectDisk: async () => ({ bavail: 0n, bsize: 4096n }),
-    }),
-    { code: 'RUNTIME_DISK_SPACE' },
-  );
-  assert.deepEqual(
-    (await readdir(options.cacheRoot)).sort(),
-    [options.release.id, 'previous-runtime'].sort(),
-  );
-  assert.equal(await findRuntimeAssets(options), undefined);
-  assert.equal(await readFile(join(saved, 'saved'), 'utf8'), 'preserved');
-  assert.equal(await assetHash(options.archivePath), archiveHash);
-  const installed = await installRuntimeArchive({
-    ...options,
-    inspectDisk: async () => ({ bavail: 1024n ** 3n, bsize: 4096n }),
-  });
-  assert.equal(await findRuntimeAssets(options), installed);
-  assert.equal(await readFile(join(saved, 'saved'), 'utf8'), 'preserved');
-});
+      signal,
+      resolveDownloadUrl: async (release, receivedSignal) => {
+        assert.deepEqual(release, options.release);
+        assert.equal(receivedSignal, signal);
+        resolutions++;
+        return 'https://releases.example.invalid/exact-runtime';
+      },
+      fetch: async (url) => {
+        requests.push(url);
+        return requests.length === 1
+          ? new Response(null, {
+              status: 302,
+              headers: { location: 'https://assets.example.invalid/exact-runtime' },
+            })
+          : new Response(bytes);
+      },
+    });
+    assert.equal(resolutions, 1);
+    assert.equal(await findRuntimeAssets(options), installed);
+    const offline = async () => {
+      throw new Error('A verified cache must not access the network.');
+    };
+    assert.equal(
+      await ensureRuntimeAssets({ ...options, resolveDownloadUrl: offline, fetch: offline }),
+      installed,
+    );
+  },
+);
+
+test(
+  'runtime installation refuses insufficient storage without removing saved caches and can retry',
+  posixOnly,
+  async (t) => {
+    const options = await fixture(t);
+    const saved = join(options.cacheRoot, 'previous-runtime');
+    await mkdir(saved, { recursive: true });
+    await writeFile(join(saved, 'saved'), 'preserved');
+    const archiveHash = await assetHash(options.archivePath);
+    await assert.rejects(
+      installRuntimeArchive({
+        ...options,
+        inspectDisk: async () => ({ bavail: 0n, bsize: 4096n }),
+      }),
+      { code: 'RUNTIME_DISK_SPACE' },
+    );
+    assert.deepEqual(
+      (await readdir(options.cacheRoot)).sort(),
+      [options.release.id, 'previous-runtime'].sort(),
+    );
+    assert.equal(await findRuntimeAssets(options), undefined);
+    assert.equal(await readFile(join(saved, 'saved'), 'utf8'), 'preserved');
+    assert.equal(await assetHash(options.archivePath), archiveHash);
+    const installed = await installRuntimeArchive({
+      ...options,
+      inspectDisk: async () => ({ bavail: 1024n ** 3n, bsize: 4096n }),
+    });
+    assert.equal(await findRuntimeAssets(options), installed);
+    assert.equal(await readFile(join(saved, 'saved'), 'utf8'), 'preserved');
+  },
+);
 
 test(
   'Chromium downloads hand redirects back, resume a range, stop on abort and name network errors',
@@ -2916,71 +2991,75 @@ test('runtime download keeps a slow connection going and resumes its saved bytes
   );
 });
 
-test('a complete saved runtime installs offline after a late connection failure or cancellation', async (t) => {
-  for (const interruption of ['connection', 'cancelled']) {
-    for (const retry of ['known-url', 'resolver']) {
-      await t.test(`${interruption}: ${retry}`, async (t) => {
-        const options = await fixture(t);
-        const bytes = await readFile(options.archivePath);
-        const controller = new AbortController();
-        let connection;
-        let requests = 0;
-        const download = await openRuntimeAssets({
-          ...options,
-          signal: controller.signal,
-          downloadUrl: 'https://runtime.example.invalid/fixture.tar.gz',
-          fetch: async (url, { signal }) => {
-            requests++;
-            return new Response(
-              new ReadableStream({
-                start(stream) {
-                  connection = stream;
-                  stream.enqueue(bytes);
-                  signal.addEventListener('abort', () => stream.error(signal.reason), {
-                    once: true,
-                  });
-                },
-              }),
-            );
-          },
+test(
+  'a complete saved runtime installs offline after a late connection failure or cancellation',
+  posixOnly,
+  async (t) => {
+    for (const interruption of ['connection', 'cancelled']) {
+      for (const retry of ['known-url', 'resolver']) {
+        await t.test(`${interruption}: ${retry}`, async (t) => {
+          const options = await fixture(t);
+          const bytes = await readFile(options.archivePath);
+          const controller = new AbortController();
+          let connection;
+          let requests = 0;
+          const download = await openRuntimeAssets({
+            ...options,
+            signal: controller.signal,
+            downloadUrl: 'https://runtime.example.invalid/fixture.tar.gz',
+            fetch: async (url, { signal }) => {
+              requests++;
+              return new Response(
+                new ReadableStream({
+                  start(stream) {
+                    connection = stream;
+                    stream.enqueue(bytes);
+                    signal.addEventListener('abort', () => stream.error(signal.reason), {
+                      once: true,
+                    });
+                  },
+                }),
+              );
+            },
+          });
+          await Promise.all(options.release.files.map((file) => download.ready(file.path)));
+          const failure = new Error('Synthetic late connection failure');
+          if (interruption === 'connection') connection.error(failure);
+          else controller.abort(failure);
+          await assert.rejects(download.done);
+          const partial = join(
+            options.cacheRoot,
+            `${options.release.id}.${options.release.archive.sha256.slice(0, 12)}.download`,
+          );
+          assert.equal((await stat(partial)).size, options.release.archive.bytes);
+          assert.equal(await assetHash(partial), options.release.archive.sha256);
+          assert.equal(requests, 1);
+          let resolutions = 0;
+          const installed = await ensureRuntimeAssets({
+            ...options,
+            ...(retry === 'known-url'
+              ? { downloadUrl: 'https://runtime.example.invalid/fixture.tar.gz' }
+              : {}),
+            resolveDownloadUrl: async () => {
+              resolutions++;
+              throw new Error('Synthetic offline release lookup');
+            },
+            fetch: async () => {
+              requests++;
+              throw new Error('Synthetic offline download');
+            },
+          });
+          assert.equal(requests, 1);
+          assert.equal(resolutions, 0);
+          assert.equal(await findRuntimeAssets(options), installed);
+          for (const file of options.release.files)
+            assert.equal(await assetHash(join(installed, file.path)), file.sha256);
+          await assert.rejects(stat(partial), { code: 'ENOENT' });
         });
-        await Promise.all(options.release.files.map((file) => download.ready(file.path)));
-        const failure = new Error('Synthetic late connection failure');
-        if (interruption === 'connection') connection.error(failure);
-        else controller.abort(failure);
-        await assert.rejects(download.done);
-        const partial = join(
-          options.cacheRoot,
-          `${options.release.id}.${options.release.archive.sha256.slice(0, 12)}.download`,
-        );
-        assert.equal((await stat(partial)).size, options.release.archive.bytes);
-        assert.equal(await assetHash(partial), options.release.archive.sha256);
-        assert.equal(requests, 1);
-        let resolutions = 0;
-        const installed = await ensureRuntimeAssets({
-          ...options,
-          ...(retry === 'known-url'
-            ? { downloadUrl: 'https://runtime.example.invalid/fixture.tar.gz' }
-            : {}),
-          resolveDownloadUrl: async () => {
-            resolutions++;
-            throw new Error('Synthetic offline release lookup');
-          },
-          fetch: async () => {
-            requests++;
-            throw new Error('Synthetic offline download');
-          },
-        });
-        assert.equal(requests, 1);
-        assert.equal(resolutions, 0);
-        assert.equal(await findRuntimeAssets(options), installed);
-        for (const file of options.release.files)
-          assert.equal(await assetHash(join(installed, file.path)), file.sha256);
-        await assert.rejects(stat(partial), { code: 'ENOENT' });
-      });
+      }
     }
-  }
-});
+  },
+);
 
 test('a corrupt complete saved runtime is refused before network work and keeps other caches', async (t) => {
   for (const corruption of ['hash', 'size']) {
@@ -3019,41 +3098,45 @@ test('a corrupt complete saved runtime is refused before network work and keeps 
   }
 });
 
-test('a verified saved archive survives a storage error or cancellation until an explicit retry', async (t) => {
-  for (const interruption of ['storage', 'cancelled']) {
-    const options = await fixture(t);
-    const partial = join(
-      options.cacheRoot,
-      `${options.release.id}.${options.release.archive.sha256.slice(0, 12)}.download`,
-    );
-    await mkdir(options.cacheRoot);
-    await copyFile(options.archivePath, partial);
-    const controller = new AbortController();
-    const failure = new Error('Synthetic saved archive cancellation');
-    const offline = async () => assert.fail('A complete saved archive must not use the network.');
-    await assert.rejects(
-      ensureRuntimeAssets({
+test(
+  'a verified saved archive survives a storage error or cancellation until an explicit retry',
+  posixOnly,
+  async (t) => {
+    for (const interruption of ['storage', 'cancelled']) {
+      const options = await fixture(t);
+      const partial = join(
+        options.cacheRoot,
+        `${options.release.id}.${options.release.archive.sha256.slice(0, 12)}.download`,
+      );
+      await mkdir(options.cacheRoot);
+      await copyFile(options.archivePath, partial);
+      const controller = new AbortController();
+      const failure = new Error('Synthetic saved archive cancellation');
+      const offline = async () => assert.fail('A complete saved archive must not use the network.');
+      await assert.rejects(
+        ensureRuntimeAssets({
+          ...options,
+          signal: controller.signal,
+          resolveDownloadUrl: offline,
+          fetch: offline,
+          ...(interruption === 'storage'
+            ? { inspectDisk: async () => ({ bavail: 0n, bsize: 4096n }) }
+            : { onStatus: (value) => value.phase === 'installing' && controller.abort(failure) }),
+        }),
+        interruption === 'storage' ? { code: 'RUNTIME_DISK_SPACE' } : (error) => error === failure,
+      );
+      assert.equal(await assetHash(partial), options.release.archive.sha256);
+      assert.equal(await findRuntimeAssets(options), undefined);
+      const installed = await ensureRuntimeAssets({
         ...options,
-        signal: controller.signal,
         resolveDownloadUrl: offline,
         fetch: offline,
-        ...(interruption === 'storage'
-          ? { inspectDisk: async () => ({ bavail: 0n, bsize: 4096n }) }
-          : { onStatus: (value) => value.phase === 'installing' && controller.abort(failure) }),
-      }),
-      interruption === 'storage' ? { code: 'RUNTIME_DISK_SPACE' } : (error) => error === failure,
-    );
-    assert.equal(await assetHash(partial), options.release.archive.sha256);
-    assert.equal(await findRuntimeAssets(options), undefined);
-    const installed = await ensureRuntimeAssets({
-      ...options,
-      resolveDownloadUrl: offline,
-      fetch: offline,
-    });
-    assert.equal(await findRuntimeAssets(options), installed);
-    await assert.rejects(stat(partial), { code: 'ENOENT' });
-  }
-});
+      });
+      assert.equal(await findRuntimeAssets(options), installed);
+      await assert.rejects(stat(partial), { code: 'ENOENT' });
+    }
+  },
+);
 
 test('a saved archive still needs every file hash to pass before the runtime is ready', async (t) => {
   const options = await fixture(t);
@@ -3080,54 +3163,58 @@ test('a saved archive still needs every file hash to pass before the runtime is 
   await assert.rejects(stat(join(assets.root, options.release.files[1].path)), { code: 'ENOENT' });
 });
 
-test('a short saved download survives an offline lookup and resumes only on an explicit retry', async (t) => {
-  const options = await fixture(t);
-  const bytes = await readFile(options.archivePath);
-  const half = Math.floor(bytes.length / 2);
-  const partial = join(
-    options.cacheRoot,
-    `${options.release.id}.${options.release.archive.sha256.slice(0, 12)}.download`,
-  );
-  await mkdir(options.cacheRoot);
-  await writeFile(partial, bytes.subarray(0, half));
-  let resolutions = 0;
-  let requests = 0;
-  await assert.rejects(
-    ensureRuntimeAssets({
+test(
+  'a short saved download survives an offline lookup and resumes only on an explicit retry',
+  posixOnly,
+  async (t) => {
+    const options = await fixture(t);
+    const bytes = await readFile(options.archivePath);
+    const half = Math.floor(bytes.length / 2);
+    const partial = join(
+      options.cacheRoot,
+      `${options.release.id}.${options.release.archive.sha256.slice(0, 12)}.download`,
+    );
+    await mkdir(options.cacheRoot);
+    await writeFile(partial, bytes.subarray(0, half));
+    let resolutions = 0;
+    let requests = 0;
+    await assert.rejects(
+      ensureRuntimeAssets({
+        ...options,
+        resolveDownloadUrl: async () => {
+          resolutions++;
+          throw new Error('Synthetic offline lookup');
+        },
+        fetch: async () => {
+          requests++;
+          assert.fail('A failed lookup must not start a download.');
+        },
+      }),
+      /Synthetic offline lookup/,
+    );
+    assert.deepEqual(await readFile(partial), bytes.subarray(0, half));
+    assert.equal(resolutions, 1);
+    assert.equal(requests, 0);
+    const installed = await ensureRuntimeAssets({
       ...options,
       resolveDownloadUrl: async () => {
         resolutions++;
-        throw new Error('Synthetic offline lookup');
+        return 'https://runtime.example.invalid/fixture.tar.gz';
       },
-      fetch: async () => {
+      fetch: async (url, { headers }) => {
         requests++;
-        assert.fail('A failed lookup must not start a download.');
+        assert.equal(headers.range, `bytes=${half}-`);
+        return new Response(bytes.subarray(half), {
+          status: 206,
+          headers: { 'content-range': `bytes ${half}-${bytes.length - 1}/${bytes.length}` },
+        });
       },
-    }),
-    /Synthetic offline lookup/,
-  );
-  assert.deepEqual(await readFile(partial), bytes.subarray(0, half));
-  assert.equal(resolutions, 1);
-  assert.equal(requests, 0);
-  const installed = await ensureRuntimeAssets({
-    ...options,
-    resolveDownloadUrl: async () => {
-      resolutions++;
-      return 'https://runtime.example.invalid/fixture.tar.gz';
-    },
-    fetch: async (url, { headers }) => {
-      requests++;
-      assert.equal(headers.range, `bytes=${half}-`);
-      return new Response(bytes.subarray(half), {
-        status: 206,
-        headers: { 'content-range': `bytes ${half}-${bytes.length - 1}/${bytes.length}` },
-      });
-    },
-  });
-  assert.equal(resolutions, 2);
-  assert.equal(requests, 1);
-  assert.equal(await findRuntimeAssets(options), installed);
-});
+    });
+    assert.equal(resolutions, 2);
+    assert.equal(requests, 1);
+    assert.equal(await findRuntimeAssets(options), installed);
+  },
+);
 
 test('a complete saved archive must be a regular file before offline recovery can use it', async (t) => {
   for (const kind of ['link', 'directory']) {
@@ -3161,153 +3248,165 @@ test('a complete saved archive must be a regular file before offline recovery ca
   }
 });
 
-test('concurrent offline retries do not open a saved archive after another caller consumes it', async (t) => {
-  const options = await fixture(t);
-  const partial = join(
-    options.cacheRoot,
-    `${options.release.id}.${options.release.archive.sha256.slice(0, 12)}.download`,
-  );
-  await mkdir(options.cacheRoot);
-  await copyFile(options.archivePath, partial);
-  const offline = () => assert.fail('A complete saved archive must not use the network.');
-  const filesystem = createRequire(import.meta.url)('node:fs');
-  const original = filesystem.createReadStream;
-  const gate = Promise.withResolvers();
-  const caller = new AsyncLocalStorage();
-  const readers = new Set();
-  let held = false;
-  const read = t.mock.method(filesystem, 'createReadStream', (path, settings) => {
-    if (path === partial && !readers.has(caller.getStore())) {
-      readers.add(caller.getStore());
-      if (readers.size === 2) {
-        held = true;
-        return Readable.from(
-          (async function* () {
-            await gate.promise;
-            yield* original(path, settings);
-          })(),
-          { objectMode: false },
-        );
+test(
+  'concurrent offline retries do not open a saved archive after another caller consumes it',
+  posixOnly,
+  async (t) => {
+    const options = await fixture(t);
+    const partial = join(
+      options.cacheRoot,
+      `${options.release.id}.${options.release.archive.sha256.slice(0, 12)}.download`,
+    );
+    await mkdir(options.cacheRoot);
+    await copyFile(options.archivePath, partial);
+    const offline = () => assert.fail('A complete saved archive must not use the network.');
+    const filesystem = createRequire(import.meta.url)('node:fs');
+    const original = filesystem.createReadStream;
+    const gate = Promise.withResolvers();
+    const caller = new AsyncLocalStorage();
+    const readers = new Set();
+    let held = false;
+    const read = t.mock.method(filesystem, 'createReadStream', (path, settings) => {
+      if (path === partial && !readers.has(caller.getStore())) {
+        readers.add(caller.getStore());
+        if (readers.size === 2) {
+          held = true;
+          return Readable.from(
+            (async function* () {
+              await gate.promise;
+              yield* original(path, settings);
+            })(),
+            { objectMode: false },
+          );
+        }
       }
-    }
-    return original(path, settings);
-  });
-  syncBuiltinESMExports();
-  try {
-    const install = (id) =>
-      caller
-        .run(id, () =>
-          ensureRuntimeAssets({ ...options, resolveDownloadUrl: offline, fetch: offline }),
-        )
-        .then(
-          (value) => ({ value }),
-          (error) => ({ error }),
-        );
-    const first = install('first');
-    const second = install('second');
-    await Promise.race([first, second]);
-    gate.resolve();
-    const results = await Promise.all([first, second]);
-    for (const result of results) assert.ifError(result.error);
-    const installed = results[0].value;
-    assert.equal(results[1].value, installed);
-    assert.equal(readers.size, 1);
-    assert.equal(held, false);
-    assert.equal(await findRuntimeAssets(options), installed);
-    assert.deepEqual(await readdir(options.cacheRoot), [options.release.id]);
-    for (const file of options.release.files)
-      assert.equal(await assetHash(join(installed, file.path)), file.sha256);
-  } finally {
-    gate.resolve();
-    read.mock.restore();
-    syncBuiltinESMExports();
-  }
-});
-
-test('an offline retry uses the installed cache if another caller already consumed the saved archive', async (t) => {
-  const options = await fixture(t);
-  const partial = join(
-    options.cacheRoot,
-    `${options.release.id}.${options.release.archive.sha256.slice(0, 12)}.download`,
-  );
-  await mkdir(options.cacheRoot);
-  await copyFile(options.archivePath, partial);
-  const filesystem = createRequire(import.meta.url)('node:fs/promises');
-  const original = filesystem.lstat;
-  const gate = Promise.withResolvers();
-  const entered = Promise.withResolvers();
-  const caller = new AsyncLocalStorage();
-  const inspect = t.mock.method(filesystem, 'lstat', async (path, settings) => {
-    if (path === partial && caller.getStore() === 'waiting') {
-      entered.resolve();
-      await gate.promise;
-    }
-    return original(path, settings);
-  });
-  syncBuiltinESMExports();
-  try {
-    const offline = () => assert.fail('A completed concurrent install must not use the network.');
-    const install = () =>
-      ensureRuntimeAssets({ ...options, resolveDownloadUrl: offline, fetch: offline });
-    const waiting = caller.run('waiting', install).then(
-      (value) => ({ value }),
-      (error) => ({ error }),
-    );
-    await entered.promise;
-    const installed = await caller.run('winner', install);
-    gate.resolve();
-    const result = await waiting;
-    assert.ifError(result.error);
-    assert.equal(result.value, installed);
-    assert.equal(await findRuntimeAssets(options), installed);
-    assert.deepEqual(await readdir(options.cacheRoot), [options.release.id]);
-  } finally {
-    gate.resolve();
-    inspect.mock.restore();
-    syncBuiltinESMExports();
-  }
-});
-
-test('runtime download rejects corrupt bytes, cleans its download and allows a verified retry', async (t) => {
-  const options = await fixture(t);
-  options.release.url = 'https://runtime.example.invalid/fixture.tar.gz';
-  await writeFile(
-    join(options.resourcesPath, 'runtime-release.json'),
-    JSON.stringify(options.release),
-  );
-  const bytes = await readFile(options.archivePath);
-  const corrupt = Buffer.from(bytes);
-  corrupt[30] ^= 1;
-  const request = t.mock.method(globalThis, 'fetch', async () => new Response(corrupt));
-  await assert.rejects(ensureRuntimeAssets(options));
-  assert.deepEqual(await readdir(options.cacheRoot), [options.release.id]);
-  assert.equal(await findRuntimeAssets(options), undefined);
-  request.mock.mockImplementation(async () => new Response(bytes));
-  const installed = await ensureRuntimeAssets(options);
-  assert.equal(await findRuntimeAssets(options), installed);
-  assert.deepEqual(await readdir(options.cacheRoot), [options.release.id]);
-  for (const mismatch of ['bytes', 'sha256']) {
-    const damaged = await fixture(t);
-    if (mismatch === 'bytes') damaged.release.archive.bytes++;
-    else damaged.release.archive.sha256 = 'f'.repeat(64);
-    await assert.rejects(
-      ensureRuntimeAssets({
-        ...damaged,
-        downloadUrl: 'https://runtime.example.invalid/fixture.tar.gz',
-        fetch: async () => new Response(await readFile(damaged.archivePath)),
-      }),
-      (error) => {
-        assert.match(error.cause.message, mismatch === 'bytes' ? /size/ : /SHA-256/);
-        return true;
-      },
-    );
-    assert.equal(await findRuntimeAssets(damaged), undefined);
-    await assert.rejects(stat(join(damaged.cacheRoot, damaged.release.id, '.ready.json')), {
-      code: 'ENOENT',
+      return original(path, settings);
     });
-    assert.ok((await readdir(damaged.cacheRoot)).every((name) => name === damaged.release.id));
-  }
-});
+    syncBuiltinESMExports();
+    try {
+      const install = (id) =>
+        caller
+          .run(id, () =>
+            ensureRuntimeAssets({ ...options, resolveDownloadUrl: offline, fetch: offline }),
+          )
+          .then(
+            (value) => ({ value }),
+            (error) => ({ error }),
+          );
+      const first = install('first');
+      const second = install('second');
+      await Promise.race([first, second]);
+      gate.resolve();
+      const results = await Promise.all([first, second]);
+      for (const result of results) assert.ifError(result.error);
+      const installed = results[0].value;
+      assert.equal(results[1].value, installed);
+      assert.equal(readers.size, 1);
+      assert.equal(held, false);
+      assert.equal(await findRuntimeAssets(options), installed);
+      assert.deepEqual(await readdir(options.cacheRoot), [options.release.id]);
+      for (const file of options.release.files)
+        assert.equal(await assetHash(join(installed, file.path)), file.sha256);
+    } finally {
+      gate.resolve();
+      read.mock.restore();
+      syncBuiltinESMExports();
+    }
+  },
+);
+
+test(
+  'an offline retry uses the installed cache if another caller already consumed the saved archive',
+  posixOnly,
+  async (t) => {
+    const options = await fixture(t);
+    const partial = join(
+      options.cacheRoot,
+      `${options.release.id}.${options.release.archive.sha256.slice(0, 12)}.download`,
+    );
+    await mkdir(options.cacheRoot);
+    await copyFile(options.archivePath, partial);
+    const filesystem = createRequire(import.meta.url)('node:fs/promises');
+    const original = filesystem.lstat;
+    const gate = Promise.withResolvers();
+    const entered = Promise.withResolvers();
+    const caller = new AsyncLocalStorage();
+    const inspect = t.mock.method(filesystem, 'lstat', async (path, settings) => {
+      if (path === partial && caller.getStore() === 'waiting') {
+        entered.resolve();
+        await gate.promise;
+      }
+      return original(path, settings);
+    });
+    syncBuiltinESMExports();
+    try {
+      const offline = () => assert.fail('A completed concurrent install must not use the network.');
+      const install = () =>
+        ensureRuntimeAssets({ ...options, resolveDownloadUrl: offline, fetch: offline });
+      const waiting = caller.run('waiting', install).then(
+        (value) => ({ value }),
+        (error) => ({ error }),
+      );
+      await entered.promise;
+      const installed = await caller.run('winner', install);
+      gate.resolve();
+      const result = await waiting;
+      assert.ifError(result.error);
+      assert.equal(result.value, installed);
+      assert.equal(await findRuntimeAssets(options), installed);
+      assert.deepEqual(await readdir(options.cacheRoot), [options.release.id]);
+    } finally {
+      gate.resolve();
+      inspect.mock.restore();
+      syncBuiltinESMExports();
+    }
+  },
+);
+
+test(
+  'runtime download rejects corrupt bytes, cleans its download and allows a verified retry',
+  posixOnly,
+  async (t) => {
+    const options = await fixture(t);
+    options.release.url = 'https://runtime.example.invalid/fixture.tar.gz';
+    await writeFile(
+      join(options.resourcesPath, 'runtime-release.json'),
+      JSON.stringify(options.release),
+    );
+    const bytes = await readFile(options.archivePath);
+    const corrupt = Buffer.from(bytes);
+    corrupt[30] ^= 1;
+    const request = t.mock.method(globalThis, 'fetch', async () => new Response(corrupt));
+    await assert.rejects(ensureRuntimeAssets(options));
+    assert.deepEqual(await readdir(options.cacheRoot), [options.release.id]);
+    assert.equal(await findRuntimeAssets(options), undefined);
+    request.mock.mockImplementation(async () => new Response(bytes));
+    const installed = await ensureRuntimeAssets(options);
+    assert.equal(await findRuntimeAssets(options), installed);
+    assert.deepEqual(await readdir(options.cacheRoot), [options.release.id]);
+    for (const mismatch of ['bytes', 'sha256']) {
+      const damaged = await fixture(t);
+      if (mismatch === 'bytes') damaged.release.archive.bytes++;
+      else damaged.release.archive.sha256 = 'f'.repeat(64);
+      await assert.rejects(
+        ensureRuntimeAssets({
+          ...damaged,
+          downloadUrl: 'https://runtime.example.invalid/fixture.tar.gz',
+          fetch: async () => new Response(await readFile(damaged.archivePath)),
+        }),
+        (error) => {
+          assert.match(error.cause.message, mismatch === 'bytes' ? /size/ : /SHA-256/);
+          return true;
+        },
+      );
+      assert.equal(await findRuntimeAssets(damaged), undefined);
+      await assert.rejects(stat(join(damaged.cacheRoot, damaged.release.id, '.ready.json')), {
+        code: 'ENOENT',
+      });
+      assert.ok((await readdir(damaged.cacheRoot)).every((name) => name === damaged.release.id));
+    }
+  },
+);
 
 test(
   'workload firewall refresh blocks private TCP traffic without interrupting public connections',
@@ -4014,144 +4113,150 @@ test('Mac runtime updates stop the old guest before changing its assets mount', 
   }
 });
 
-test('Mac image loading keeps verified files through late pack failure and explicit retry', async (t) => {
-  for (const outcome of ['connection', 'cancelled', 'checksum']) {
-    for (const retry of ['download', 'archive', 'directory']) {
-      await t.test(`${outcome}: ${retry}`, async (t) => {
-        const options = await fixture(t);
-        const file = 'images/workspace.tar.zst';
-        const image = {
-          name: 'workspace',
-          file,
-          reference: 'nod-workspace:fixture',
-          id: `sha256:${'4'.repeat(64)}`,
-          sha256: createHash('sha256').update('Synthetic image').digest('hex'),
-        };
-        await mkdir(join(options.source, 'images'));
-        await writeFile(join(options.source, file), 'Synthetic image');
-        await writeFile(
-          join(options.source, 'manifest.json'),
-          JSON.stringify({
-            version: 1,
-            platform: `darwin-${process.arch}`,
-            guest: { file: 'guest.img', sha256: '1'.repeat(64) },
-            dockerGuest: { file: 'docker-guest.tar.gz', sha256: '2'.repeat(64) },
-            images: [image],
-          }),
-        );
-        options.release.files.push({ path: file, mode: 0o644 });
-        for (const item of options.release.files) {
-          item.bytes = (await stat(join(options.source, item.path))).size;
-          item.sha256 = await assetHash(join(options.source, item.path));
-        }
-        options.release.id = createHash('sha256')
-          .update(JSON.stringify(options.release.files))
-          .digest('hex');
-        await create(
-          {
-            cwd: options.source,
-            file: options.archivePath,
-            portable: true,
-            noMtime: true,
-            gzip: true,
-          },
-          options.release.files.map((item) => item.path),
-        );
-        options.release.archive = {
-          bytes: (await stat(options.archivePath)).size,
-          sha256: await assetHash(options.archivePath),
-        };
-        await writeFile(
-          join(options.resourcesPath, 'runtime-release.json'),
-          JSON.stringify(options.release),
-        );
-        let connection;
-        const stream = new ReadableStream({ start: (controller) => (connection = controller) });
-        const controller = new AbortController();
-        let requests = 0;
-        const assets = await openRuntimeAssets({
-          ...options,
-          release:
-            outcome === 'checksum'
-              ? {
-                  ...options.release,
-                  archive: { ...options.release.archive, sha256: 'f'.repeat(64) },
-                }
-              : options.release,
-          signal: controller.signal,
-          downloadUrl: 'https://runtime.example.invalid/fixture.tar.gz',
-          fetch: async (url, { signal }) => {
-            requests++;
-            signal.addEventListener('abort', () => connection.error(signal.reason), { once: true });
-            return new Response(stream);
-          },
-        });
-        connection.enqueue(await readFile(options.archivePath));
-        const interruption = new Error('Synthetic connection reset');
-        let downloadError;
-        let inode;
-        let loaded = false;
-        const prepare = await macRuntimePrepare(options.root, assets.root, {
-          openRuntimeAssets: async () => assets,
-          execute: async (command, args) => {
-            if (args[0] === 'image') {
-              if (loaded) return image.id;
-              throw new Error('Synthetic image is not installed.');
-            }
-            if (args.includes('load')) {
-              inode = (await stat(join(assets.root, file))).ino;
-              if (outcome === 'connection') connection.error(interruption);
-              else if (outcome === 'cancelled') controller.abort(interruption);
-              else connection.close();
-              await assets.done.catch((error) => (downloadError = error));
-              assert.equal(await assetHash(join(assets.root, file)), image.sha256);
-              loaded = true;
-            }
-            return '';
-          },
-          finishRuntime: async ({ prepareImage, runtimeReady }) => {
-            await prepareImage('workspace');
-            await runtimeReady;
-          },
-        });
-        await assert.rejects(
-          prepare(
+test(
+  'Mac image loading keeps verified files through late pack failure and explicit retry',
+  posixOnly,
+  async (t) => {
+    for (const outcome of ['connection', 'cancelled', 'checksum']) {
+      for (const retry of ['download', 'archive', 'directory']) {
+        await t.test(`${outcome}: ${retry}`, async (t) => {
+          const options = await fixture(t);
+          const file = 'images/workspace.tar.zst';
+          const image = {
+            name: 'workspace',
+            file,
+            reference: 'nod-workspace:fixture',
+            id: `sha256:${'4'.repeat(64)}`,
+            sha256: createHash('sha256').update('Synthetic image').digest('hex'),
+          };
+          await mkdir(join(options.source, 'images'));
+          await writeFile(join(options.source, file), 'Synthetic image');
+          await writeFile(
+            join(options.source, 'manifest.json'),
+            JSON.stringify({
+              version: 1,
+              platform: `darwin-${process.arch}`,
+              guest: { file: 'guest.img', sha256: '1'.repeat(64) },
+              dockerGuest: { file: 'docker-guest.tar.gz', sha256: '2'.repeat(64) },
+              images: [image],
+            }),
+          );
+          options.release.files.push({ path: file, mode: 0o644 });
+          for (const item of options.release.files) {
+            item.bytes = (await stat(join(options.source, item.path))).size;
+            item.sha256 = await assetHash(join(options.source, item.path));
+          }
+          options.release.id = createHash('sha256')
+            .update(JSON.stringify(options.release.files))
+            .digest('hex');
+          await create(
             {
-              dataRoot: join(options.root, 'profile'),
-              resourcesPath: options.root,
-              preserveRuntimeCache: true,
+              cwd: options.source,
+              file: options.archivePath,
+              portable: true,
+              noMtime: true,
+              gzip: true,
             },
-            () => {},
-          ),
-          (error) => {
-            assert.equal(error, downloadError);
-            return true;
-          },
-        );
-        assert.equal(loaded, true);
-        assert.equal(requests, 1);
-        assert.equal(await findRuntimeAssets(options), undefined);
-        await assert.rejects(stat(join(assets.root, '.ready.json')), { code: 'ENOENT' });
-        options.inspectDisk = async () => ({ bavail: 512n * 1024n ** 2n, bsize: 1n });
-        if (retry === 'archive') await installRuntimeArchive(options);
-        else if (retry === 'directory') await seedRuntimeCache(options);
-        else
-          await ensureRuntimeAssets({
+            options.release.files.map((item) => item.path),
+          );
+          options.release.archive = {
+            bytes: (await stat(options.archivePath)).size,
+            sha256: await assetHash(options.archivePath),
+          };
+          await writeFile(
+            join(options.resourcesPath, 'runtime-release.json'),
+            JSON.stringify(options.release),
+          );
+          let connection;
+          const stream = new ReadableStream({ start: (controller) => (connection = controller) });
+          const controller = new AbortController();
+          let requests = 0;
+          const assets = await openRuntimeAssets({
             ...options,
+            release:
+              outcome === 'checksum'
+                ? {
+                    ...options.release,
+                    archive: { ...options.release.archive, sha256: 'f'.repeat(64) },
+                  }
+                : options.release,
+            signal: controller.signal,
             downloadUrl: 'https://runtime.example.invalid/fixture.tar.gz',
-            fetch: async () => {
+            fetch: async (url, { signal }) => {
               requests++;
-              return new Response(await readFile(options.archivePath));
+              signal.addEventListener('abort', () => connection.error(signal.reason), {
+                once: true,
+              });
+              return new Response(stream);
             },
           });
-        assert.equal((await stat(join(assets.root, file))).ino, inode);
-        assert.equal(await assetHash(join(assets.root, file)), image.sha256);
-        assert.equal(await findRuntimeAssets(options), assets.root);
-        assert.equal(requests, retry === 'download' && outcome === 'checksum' ? 2 : 1);
-      });
+          connection.enqueue(await readFile(options.archivePath));
+          const interruption = new Error('Synthetic connection reset');
+          let downloadError;
+          let inode;
+          let loaded = false;
+          const prepare = await macRuntimePrepare(options.root, assets.root, {
+            openRuntimeAssets: async () => assets,
+            execute: async (command, args) => {
+              if (args[0] === 'image') {
+                if (loaded) return image.id;
+                throw new Error('Synthetic image is not installed.');
+              }
+              if (args.includes('load')) {
+                inode = (await stat(join(assets.root, file))).ino;
+                if (outcome === 'connection') connection.error(interruption);
+                else if (outcome === 'cancelled') controller.abort(interruption);
+                else connection.close();
+                await assets.done.catch((error) => (downloadError = error));
+                assert.equal(await assetHash(join(assets.root, file)), image.sha256);
+                loaded = true;
+              }
+              return '';
+            },
+            finishRuntime: async ({ prepareImage, runtimeReady }) => {
+              await prepareImage('workspace');
+              await runtimeReady;
+            },
+          });
+          await assert.rejects(
+            prepare(
+              {
+                dataRoot: join(options.root, 'profile'),
+                resourcesPath: options.root,
+                preserveRuntimeCache: true,
+              },
+              () => {},
+            ),
+            (error) => {
+              assert.equal(error, downloadError);
+              return true;
+            },
+          );
+          assert.equal(loaded, true);
+          assert.equal(requests, 1);
+          assert.equal(await findRuntimeAssets(options), undefined);
+          await assert.rejects(stat(join(assets.root, '.ready.json')), { code: 'ENOENT' });
+          options.inspectDisk = async () => ({ bavail: 512n * 1024n ** 2n, bsize: 1n });
+          if (retry === 'archive') await installRuntimeArchive(options);
+          else if (retry === 'directory') await seedRuntimeCache(options);
+          else
+            await ensureRuntimeAssets({
+              ...options,
+              downloadUrl: 'https://runtime.example.invalid/fixture.tar.gz',
+              fetch: async () => {
+                requests++;
+                return new Response(await readFile(options.archivePath));
+              },
+            });
+          assert.equal((await stat(join(assets.root, file))).ino, inode);
+          assert.equal(await assetHash(join(assets.root, file)), image.sha256);
+          assert.equal(await findRuntimeAssets(options), assets.root);
+          assert.equal(requests, retry === 'download' && outcome === 'checksum' ? 2 : 1);
+        });
+      }
     }
-  }
-});
+  },
+);
 
 test(
   'guest repair restores stacked process signals, keeps confinement and preserves PostgreSQL across a restart',
@@ -4239,130 +4344,146 @@ $docker stop --time 20 nod-database-fixture
   },
 );
 
-test('runtime cache reuse rejects same-size noncritical changes and executable-mode drift', async (t) => {
-  const { chmod } = await import('node:fs/promises');
-  const options = await fixture(t);
-  const path = 'lima/bin/lima';
-  const original = Buffer.from('Synthetic additional executable');
-  await writeFile(join(options.source, path), original);
-  options.release.files.push({
-    path,
-    bytes: original.length,
-    mode: 0o755,
-    sha256: createHash('sha256').update(original).digest('hex'),
-  });
-  options.release.id = createHash('sha256')
-    .update(JSON.stringify(options.release.files))
-    .digest('hex');
-  await create(
-    { cwd: options.source, file: options.archivePath, portable: true, noMtime: true, gzip: true },
-    options.release.files.map((file) => file.path),
-  );
-  options.release.archive = {
-    bytes: (await stat(options.archivePath)).size,
-    sha256: await assetHash(options.archivePath),
-  };
-  await writeFile(
-    join(options.resourcesPath, 'runtime-release.json'),
-    JSON.stringify(options.release),
-  );
-  const installed = await installRuntimeArchive(options);
-  const target = join(installed, path);
-  const changed = Buffer.from(original);
-  changed[0] ^= 1;
-  await writeFile(target, changed);
-  assert.equal(await findRuntimeAssets(options), undefined);
-  await installRuntimeArchive(options);
-  assert.deepEqual(await readFile(target), original);
-  await chmod(target, 0o644);
-  assert.equal(await findRuntimeAssets(options), undefined);
-  await installRuntimeArchive(options);
-  assert.equal((await stat(target)).mode & 0o7777, 0o755);
-  assert.equal(await findRuntimeAssets(options), installed);
-});
+test(
+  'runtime cache reuse rejects same-size noncritical changes and executable-mode drift',
+  posixOnly,
+  async (t) => {
+    const { chmod } = await import('node:fs/promises');
+    const options = await fixture(t);
+    const path = 'lima/bin/lima';
+    const original = Buffer.from('Synthetic additional executable');
+    await writeFile(join(options.source, path), original);
+    options.release.files.push({
+      path,
+      bytes: original.length,
+      mode: 0o755,
+      sha256: createHash('sha256').update(original).digest('hex'),
+    });
+    options.release.id = createHash('sha256')
+      .update(JSON.stringify(options.release.files))
+      .digest('hex');
+    await create(
+      { cwd: options.source, file: options.archivePath, portable: true, noMtime: true, gzip: true },
+      options.release.files.map((file) => file.path),
+    );
+    options.release.archive = {
+      bytes: (await stat(options.archivePath)).size,
+      sha256: await assetHash(options.archivePath),
+    };
+    await writeFile(
+      join(options.resourcesPath, 'runtime-release.json'),
+      JSON.stringify(options.release),
+    );
+    const installed = await installRuntimeArchive(options);
+    const target = join(installed, path);
+    const changed = Buffer.from(original);
+    changed[0] ^= 1;
+    await writeFile(target, changed);
+    assert.equal(await findRuntimeAssets(options), undefined);
+    await installRuntimeArchive(options);
+    assert.deepEqual(await readFile(target), original);
+    await chmod(target, 0o644);
+    assert.equal(await findRuntimeAssets(options), undefined);
+    await installRuntimeArchive(options);
+    assert.equal((await stat(target)).mode & 0o7777, 0o755);
+    assert.equal(await findRuntimeAssets(options), installed);
+  },
+);
 
-test('runtime cache repair refuses symlinks, directories and changed bytes without changing an outside target', async (t) => {
-  for (const changed of ['root', 'parent', 'file', 'directory', 'bytes']) {
-    await t.test(changed, async (t) => {
+test(
+  'runtime cache repair refuses symlinks, directories and changed bytes without changing an outside target',
+  posixOnly,
+  async (t) => {
+    for (const changed of ['root', 'parent', 'file', 'directory', 'bytes']) {
+      await t.test(changed, async (t) => {
+        const options = await fixture(t);
+        const root = await installRuntimeArchive(options);
+        const file = join(root, 'lima/bin/limactl');
+        const outside = join(options.root, 'outside');
+        await mkdir(outside);
+        await writeFile(join(outside, 'keep'), 'Synthetic outside file');
+        const target = join(outside, 'target');
+        if (changed === 'root' || changed === 'parent') {
+          const path = changed === 'root' ? root : join(root, 'lima');
+          await rename(path, target);
+          await symlink(target, path, 'dir');
+        } else if (changed === 'file') {
+          await copyFile(file, target);
+          await rm(file);
+          await symlink(target, file);
+        } else if (changed === 'directory') {
+          await rm(file);
+          await mkdir(file);
+        } else {
+          const bytes = await readFile(file);
+          bytes[0] ^= 1;
+          await writeFile(file, bytes);
+        }
+        const outsideInode = (await stat(target).catch(() => undefined))?.ino;
+        assert.equal(await findRuntimeAssets(options), undefined);
+        await installRuntimeArchive(options);
+        assert.equal(await findRuntimeAssets(options), root);
+        assert.equal(await assetHash(file), options.release.files[1].sha256);
+        assert.equal(await readFile(join(outside, 'keep'), 'utf8'), 'Synthetic outside file');
+        if (outsideInode !== undefined) assert.equal((await stat(target)).ino, outsideInode);
+      });
+    }
+  },
+);
+
+test(
+  'cancelling cache revalidation keeps files published by an earlier attempt',
+  posixOnly,
+  async (t) => {
+    for (const retry of [installRuntimeArchive, seedRuntimeCache]) {
       const options = await fixture(t);
       const root = await installRuntimeArchive(options);
-      const file = join(root, 'lima/bin/limactl');
-      const outside = join(options.root, 'outside');
-      await mkdir(outside);
-      await writeFile(join(outside, 'keep'), 'Synthetic outside file');
-      const target = join(outside, 'target');
-      if (changed === 'root' || changed === 'parent') {
-        const path = changed === 'root' ? root : join(root, 'lima');
-        await rename(path, target);
-        await symlink(target, path, 'dir');
-      } else if (changed === 'file') {
-        await copyFile(file, target);
-        await rm(file);
-        await symlink(target, file);
-      } else if (changed === 'directory') {
-        await rm(file);
-        await mkdir(file);
-      } else {
-        const bytes = await readFile(file);
-        bytes[0] ^= 1;
-        await writeFile(file, bytes);
-      }
-      const outsideInode = (await stat(target).catch(() => undefined))?.ino;
-      assert.equal(await findRuntimeAssets(options), undefined);
-      await installRuntimeArchive(options);
-      assert.equal(await findRuntimeAssets(options), root);
-      assert.equal(await assetHash(file), options.release.files[1].sha256);
-      assert.equal(await readFile(join(outside, 'keep'), 'utf8'), 'Synthetic outside file');
-      if (outsideInode !== undefined) assert.equal((await stat(target)).ino, outsideInode);
-    });
-  }
-});
-
-test('cancelling cache revalidation keeps files published by an earlier attempt', async (t) => {
-  for (const retry of [installRuntimeArchive, seedRuntimeCache]) {
-    const options = await fixture(t);
-    const root = await installRuntimeArchive(options);
-    const file = join(root, 'manifest.json');
-    const inode = (await stat(file)).ino;
-    await rm(join(root, '.ready.json'));
-    const controller = new AbortController();
-    const check = controller.signal.throwIfAborted.bind(controller.signal);
-    const interruption = new Error('Synthetic cancelled revalidation');
-    let checks = 0;
-    t.mock.method(controller.signal, 'throwIfAborted', () => {
-      if (++checks === 3) controller.abort(interruption);
-      check();
-    });
-    await assert.rejects(
-      retry({ ...options, signal: controller.signal }),
-      (error) => error === interruption,
-    );
-    assert.equal((await stat(file)).ino, inode);
-    assert.equal(await assetHash(file), options.release.files[0].sha256);
-    assert.equal(await findRuntimeAssets(options), undefined);
-    await retry(options);
-    assert.equal((await stat(file)).ino, inode);
-    assert.equal(await findRuntimeAssets(options), root);
-  }
-});
-
-test('directory installation shares its pending runtime with a concurrent download request', async (t) => {
-  const options = await fixture(t);
-  let downloading;
-  const root = await seedRuntimeCache({
-    ...options,
-    onStatus: () => {
-      downloading = openRuntimeAssets({
-        ...options,
-        downloadUrl: 'https://runtime.example.invalid/fixture.tar.gz',
-        fetch: () => assert.fail('A pending directory install must not start a download.'),
+      const file = join(root, 'manifest.json');
+      const inode = (await stat(file)).ino;
+      await rm(join(root, '.ready.json'));
+      const controller = new AbortController();
+      const check = controller.signal.throwIfAborted.bind(controller.signal);
+      const interruption = new Error('Synthetic cancelled revalidation');
+      let checks = 0;
+      t.mock.method(controller.signal, 'throwIfAborted', () => {
+        if (++checks === 3) controller.abort(interruption);
+        check();
       });
-    },
-  });
-  const assets = await downloading;
-  assert.equal(await assets.done, root);
-  assert.equal(await findRuntimeAssets(options), root);
-});
+      await assert.rejects(
+        retry({ ...options, signal: controller.signal }),
+        (error) => error === interruption,
+      );
+      assert.equal((await stat(file)).ino, inode);
+      assert.equal(await assetHash(file), options.release.files[0].sha256);
+      assert.equal(await findRuntimeAssets(options), undefined);
+      await retry(options);
+      assert.equal((await stat(file)).ino, inode);
+      assert.equal(await findRuntimeAssets(options), root);
+    }
+  },
+);
+
+test(
+  'directory installation shares its pending runtime with a concurrent download request',
+  posixOnly,
+  async (t) => {
+    const options = await fixture(t);
+    let downloading;
+    const root = await seedRuntimeCache({
+      ...options,
+      onStatus: () => {
+        downloading = openRuntimeAssets({
+          ...options,
+          downloadUrl: 'https://runtime.example.invalid/fixture.tar.gz',
+          fetch: () => assert.fail('A pending directory install must not start a download.'),
+        });
+      },
+    });
+    const assets = await downloading;
+    assert.equal(await assets.done, root);
+    assert.equal(await findRuntimeAssets(options), root);
+  },
+);
 
 test('a failed runtime command names its cause from the end of its output, including WSL errors', async () => {
   const { execute } = await import('../runtime/index.mjs');
@@ -5207,260 +5328,268 @@ test('the Windows guest starts Docker and keeps waiting when a readiness check h
   assert.deepEqual((await windows.read()).commands, [['info'], ['dockerd'], ['info']]);
 });
 
-test('the computer starts without PostgreSQL unless a data move is pending, a failed move stays pending, and a stopped container gets fresh images once', async (t) => {
-  const { computerNames, finishRuntime } = await import('../runtime/index.mjs');
-  const { default: pg } = await import('pg');
-  for (const outcome of [
-    'ready',
-    'aborted',
-    'move-failed',
-    'windows-ready',
-    'windows-failed',
-    'windows-damaged',
-    'repaired',
-    'stopped',
-  ]) {
-    await t.test(outcome, async (t) => {
-      const root = await mkdtemp(join(tmpdir(), 'nod-computer-ready-'));
-      t.after(() => rm(root, { recursive: true, force: true }));
-      const names = computerNames(root);
-      const identity = names.workspace.slice('nod-workspace-'.length);
-      const signal = new AbortController();
-      const windows = outcome.startsWith('windows-') ? await windowsImageFixture(t) : undefined;
-      if (windows) {
-        windows.run('start');
-        if (outcome === 'windows-failed') await windows.wrong('browser');
-        if (outcome === 'windows-damaged')
-          await writeFile(
-            join(windows.root, 'images/browser.tar.zst'),
-            'corrupt synthetic archive',
-          );
-      }
-      const calls = [];
-      let moved = 0;
-      const database = {
-        url: 'postgresql://nod:synthetic-host-password@127.0.0.1:1/nod',
-        password: 'synthetic-host-password',
-        pendingMove: outcome === 'move-failed',
-        moved: async () => {
-          moved++;
-          database.pendingMove = false;
-        },
-      };
-      t.mock.method(pg.Client.prototype, 'connect', async () => {
-        calls.push('database-connect');
-      });
-      t.mock.method(pg.Client.prototype, 'end', async () => {});
-      let blocked;
-      const waiting = new Promise((resolve) => {
-        blocked = resolve;
-      });
-      const created = new Set();
-      const runDocker = async (args) => {
-        signal.signal.throwIfAborted();
-        calls.push(args);
-        if (args[0] === 'network' && args[1] === 'inspect') {
-          const role = args[2].split('-')[1];
-          const index = ['control', 'workspace', 'browser'].indexOf(role);
-          return JSON.stringify([
-            {
-              Driver: 'bridge',
-              Scope: 'local',
-              EnableIPv6: false,
-              Internal: false,
-              IPAM: { Config: [{ Subnet: `172.31.${80 + index}.0/24` }] },
-              Options: {
-                'com.docker.network.bridge.name': `nod-${role}`,
-                'com.docker.network.bridge.enable_icc': 'false',
+test(
+  'the computer starts without PostgreSQL unless a data move is pending, a failed move stays pending, and a stopped container gets fresh images once',
+  posixOnly,
+  async (t) => {
+    const { computerNames, finishRuntime } = await import('../runtime/index.mjs');
+    const { default: pg } = await import('pg');
+    for (const outcome of [
+      'ready',
+      'aborted',
+      'move-failed',
+      'windows-ready',
+      'windows-failed',
+      'windows-damaged',
+      'repaired',
+      'stopped',
+    ]) {
+      await t.test(outcome, async (t) => {
+        const root = await mkdtemp(join(tmpdir(), 'nod-computer-ready-'));
+        t.after(() => rm(root, { recursive: true, force: true }));
+        const names = computerNames(root);
+        const identity = names.workspace.slice('nod-workspace-'.length);
+        const signal = new AbortController();
+        const windows = outcome.startsWith('windows-') ? await windowsImageFixture(t) : undefined;
+        if (windows) {
+          windows.run('start');
+          if (outcome === 'windows-failed') await windows.wrong('browser');
+          if (outcome === 'windows-damaged')
+            await writeFile(
+              join(windows.root, 'images/browser.tar.zst'),
+              'corrupt synthetic archive',
+            );
+        }
+        const calls = [];
+        let moved = 0;
+        const database = {
+          url: 'postgresql://nod:synthetic-host-password@127.0.0.1:1/nod',
+          password: 'synthetic-host-password',
+          pendingMove: outcome === 'move-failed',
+          moved: async () => {
+            moved++;
+            database.pendingMove = false;
+          },
+        };
+        t.mock.method(pg.Client.prototype, 'connect', async () => {
+          calls.push('database-connect');
+        });
+        t.mock.method(pg.Client.prototype, 'end', async () => {});
+        let blocked;
+        const waiting = new Promise((resolve) => {
+          blocked = resolve;
+        });
+        const created = new Set();
+        const runDocker = async (args) => {
+          signal.signal.throwIfAborted();
+          calls.push(args);
+          if (args[0] === 'network' && args[1] === 'inspect') {
+            const role = args[2].split('-')[1];
+            const index = ['control', 'workspace', 'browser'].indexOf(role);
+            return JSON.stringify([
+              {
+                Driver: 'bridge',
+                Scope: 'local',
+                EnableIPv6: false,
+                Internal: false,
+                IPAM: { Config: [{ Subnet: `172.31.${80 + index}.0/24` }] },
+                Options: {
+                  'com.docker.network.bridge.name': `nod-${role}`,
+                  'com.docker.network.bridge.enable_icc': 'false',
+                },
               },
-            },
-          ]);
-        }
-        if (args[0] === 'run') created.add(args[args.indexOf('--name') + 1]);
-        if (args[0] === 'rm') for (const name of args.slice(1)) created.delete(name);
-        if (args[0] === 'container' && args[1] === 'inspect') {
-          if (!created.has(args[2])) throw new Error('Absent fixture container');
-          return JSON.stringify([
-            {
-              Id: args[2],
-              State: { Running: true },
-              Config: { Labels: { 'dev.nod.desktop.experiment': 'true' } },
-              Mounts: [],
-            },
-          ]);
-        }
-        if (args[0] === 'exec' && args.includes('pg_dump'))
-          throw new Error('Synthetic dump failure synthetic-host-password synthetic-old-password');
-        if (args[0] === 'image' && args[1] === 'ls')
-          return ['postgres', 'workspace', 'browser', 'old-base']
-            .map((name) => `sha256:${name}`)
-            .join('\n');
-        if (args[0] === 'inspect')
-          return (outcome === 'stopped' && args[3] === names.workspace) ||
-            (outcome === 'repaired' && args[3] === names.browser && runs(names.browser) === 1)
-            ? 'false'
-            : 'true';
-        if (args[0] === 'exec' && args[1] === names.browser && outcome === 'aborted') {
-          blocked();
-          await new Promise((_, reject) =>
-            signal.signal.addEventListener('abort', () => reject(signal.signal.reason), {
-              once: true,
-            }),
-          );
-        }
-        return '';
-      };
-      const runs = (name) =>
-        calls.filter(
-          (command) => Array.isArray(command) && command[0] === 'run' && command.includes(name),
-        ).length;
-      let onMoved = 0;
-      const result = finishRuntime({
-        dataRoot: root,
-        resourcesPath: root,
-        assets: root,
-        identity,
-        manifest: {
-          images: ['postgres', 'workspace', 'browser'].map((name) => ({
-            name,
-            id: `sha256:${name}`,
-          })),
-        },
-        saved: { port: 54329, password: 'synthetic-old-password' },
-        controlRoot: root,
-        docker: join(root, 'docker-fixture'),
-        path: process.env.PATH,
-        dockerEnvironment: {
-          DOCKER_HOST: 'unix://synthetic-docker',
-          DOCKER_CONFIG: join(root, 'docker-config'),
-        },
-        runDocker,
-        runGuest: async () => {},
-        signal: signal.signal,
-        status() {},
-        prepareImage: async (name) => {
-          calls.push(['prepare-image', name]);
-          windows?.run('image', name);
-        },
-        database,
-        onMoved: async () => {
-          onMoved++;
-        },
-      }).then(
-        (runtime) => ({ runtime }),
-        (error) => ({ error }),
-      );
-      if (outcome === 'aborted') {
-        await waiting;
-        signal.abort(new Error('Synthetic setup cancelled'));
-      }
-      const { runtime, error } = await result;
-      assert.equal(onMoved, 0);
-      assert.equal(moved, 0);
-      assert.equal(calls.includes('database-connect'), outcome === 'move-failed');
-      assert.ok(
-        !calls.some(
-          (command) =>
-            Array.isArray(command) &&
-            ['volume', 'network'].includes(command[0]) &&
-            command[1] === 'rm',
-        ),
-      );
-      if (outcome === 'move-failed') {
-        assert.equal(error.code, 'NOD_DATABASE_MOVE_FAILED');
-        assert.match(error.details, /Synthetic dump failure/);
-        assert.doesNotMatch(
-          startupErrorDetails(error),
-          /synthetic-host-password|synthetic-old-password/,
+            ]);
+          }
+          if (args[0] === 'run') created.add(args[args.indexOf('--name') + 1]);
+          if (args[0] === 'rm') for (const name of args.slice(1)) created.delete(name);
+          if (args[0] === 'container' && args[1] === 'inspect') {
+            if (!created.has(args[2])) throw new Error('Absent fixture container');
+            return JSON.stringify([
+              {
+                Id: args[2],
+                State: { Running: true },
+                Config: { Labels: { 'dev.nod.desktop.experiment': 'true' } },
+                Mounts: [],
+              },
+            ]);
+          }
+          if (args[0] === 'exec' && args.includes('pg_dump'))
+            throw new Error(
+              'Synthetic dump failure synthetic-host-password synthetic-old-password',
+            );
+          if (args[0] === 'image' && args[1] === 'ls')
+            return ['postgres', 'workspace', 'browser', 'old-base']
+              .map((name) => `sha256:${name}`)
+              .join('\n');
+          if (args[0] === 'inspect')
+            return (outcome === 'stopped' && args[3] === names.workspace) ||
+              (outcome === 'repaired' && args[3] === names.browser && runs(names.browser) === 1)
+              ? 'false'
+              : 'true';
+          if (args[0] === 'exec' && args[1] === names.browser && outcome === 'aborted') {
+            blocked();
+            await new Promise((_, reject) =>
+              signal.signal.addEventListener('abort', () => reject(signal.signal.reason), {
+                once: true,
+              }),
+            );
+          }
+          return '';
+        };
+        const runs = (name) =>
+          calls.filter(
+            (command) => Array.isArray(command) && command[0] === 'run' && command.includes(name),
+          ).length;
+        let onMoved = 0;
+        const result = finishRuntime({
+          dataRoot: root,
+          resourcesPath: root,
+          assets: root,
+          identity,
+          manifest: {
+            images: ['postgres', 'workspace', 'browser'].map((name) => ({
+              name,
+              id: `sha256:${name}`,
+            })),
+          },
+          saved: { port: 54329, password: 'synthetic-old-password' },
+          controlRoot: root,
+          docker: join(root, 'docker-fixture'),
+          path: process.env.PATH,
+          dockerEnvironment: {
+            DOCKER_HOST: 'unix://synthetic-docker',
+            DOCKER_CONFIG: join(root, 'docker-config'),
+          },
+          runDocker,
+          runGuest: async () => {},
+          signal: signal.signal,
+          status() {},
+          prepareImage: async (name) => {
+            calls.push(['prepare-image', name]);
+            windows?.run('image', name);
+          },
+          database,
+          onMoved: async () => {
+            onMoved++;
+          },
+        }).then(
+          (runtime) => ({ runtime }),
+          (error) => ({ error }),
         );
-        assert.equal(database.pendingMove, true);
-        assert.equal(runs(names.postgres), 1);
-        assert.equal(runs(names.workspace), 0);
-        assert.deepEqual(
-          calls.filter((command) => command[0] === 'prepare-image'),
-          [['prepare-image', 'postgres']],
-        );
-        return;
-      }
-      assert.equal(runs(names.postgres), 0);
-      assert.equal(
-        calls.some((command) => Array.isArray(command) && command.includes('pg_isready')),
-        false,
-      );
-      assert.equal(
-        calls.some((command) => command[0] === 'prepare-image' && command[1] === 'postgres'),
-        false,
-      );
-      const removal = calls.findIndex(
-        (command) => Array.isArray(command) && command.join(' ') === `rm --force ${names.postgres}`,
-      );
-      assert.ok(removal >= 0);
-      assert.ok(
-        removal <
-          calls.findIndex(
+        if (outcome === 'aborted') {
+          await waiting;
+          signal.abort(new Error('Synthetic setup cancelled'));
+        }
+        const { runtime, error } = await result;
+        assert.equal(onMoved, 0);
+        assert.equal(moved, 0);
+        assert.equal(calls.includes('database-connect'), outcome === 'move-failed');
+        assert.ok(
+          !calls.some(
             (command) =>
-              Array.isArray(command) && command[0] === 'run' && command.includes(names.workspace),
+              Array.isArray(command) &&
+              ['volume', 'network'].includes(command[0]) &&
+              command[1] === 'rm',
           ),
-      );
-      if (windows)
-        assert.deepEqual(
-          Object.keys((await windows.read()).images).sort(),
-          outcome === 'windows-damaged'
-            ? ['synthetic:workspace']
-            : ['synthetic:browser', 'synthetic:workspace'],
         );
-      if (outcome === 'windows-failed' || outcome === 'windows-damaged') {
-        assert.ok(error);
-        assert.equal(runs(names.browser), 0);
-        return;
-      }
-      if (outcome === 'aborted') {
-        assert.equal(error?.name, 'AbortError');
-        assert.equal(error?.cause, signal.signal.reason);
-        return;
-      }
-      const prepared = (name) =>
-        calls.filter((command) => command[0] === 'prepare-image' && command[1] === name).length;
-      if (outcome === 'stopped') {
-        assert.equal(error?.code, 'NOD_CONTAINER_STOPPED');
-        assert.match(error.message, /workspace/);
-        assert.equal(runs(names.workspace), 2);
-        assert.equal(prepared('workspace'), 2);
-        return;
-      }
-      if (outcome === 'repaired') {
-        const repair = calls.findIndex(
+        if (outcome === 'move-failed') {
+          assert.equal(error.code, 'NOD_DATABASE_MOVE_FAILED');
+          assert.match(error.details, /Synthetic dump failure/);
+          assert.doesNotMatch(
+            startupErrorDetails(error),
+            /synthetic-host-password|synthetic-old-password/,
+          );
+          assert.equal(database.pendingMove, true);
+          assert.equal(runs(names.postgres), 1);
+          assert.equal(runs(names.workspace), 0);
+          assert.deepEqual(
+            calls.filter((command) => command[0] === 'prepare-image'),
+            [['prepare-image', 'postgres']],
+          );
+          return;
+        }
+        assert.equal(runs(names.postgres), 0);
+        assert.equal(
+          calls.some((command) => Array.isArray(command) && command.includes('pg_isready')),
+          false,
+        );
+        assert.equal(
+          calls.some((command) => command[0] === 'prepare-image' && command[1] === 'postgres'),
+          false,
+        );
+        const removal = calls.findIndex(
           (command) =>
-            Array.isArray(command) &&
-            command.join(' ') === `rm --force ${names.workspace} ${names.browser}`,
+            Array.isArray(command) && command.join(' ') === `rm --force ${names.postgres}`,
         );
-        const rerun = calls.findIndex(
-          (command, index) =>
-            index > repair && command[0] === 'run' && command.includes(names.workspace),
+        assert.ok(removal >= 0);
+        assert.ok(
+          removal <
+            calls.findIndex(
+              (command) =>
+                Array.isArray(command) && command[0] === 'run' && command.includes(names.workspace),
+            ),
         );
-        assert.ok(repair >= 0 && rerun > repair);
-        assert.deepEqual(
-          calls
-            .slice(repair, rerun)
-            .filter((command) => command[0] === 'image' && command[1] === 'rm'),
-          [['image', 'rm', '--force', 'sha256:workspace', 'sha256:browser', 'sha256:old-base']],
-        );
-        assert.equal(prepared('workspace'), 2);
-        assert.equal(prepared('browser'), 2);
-        assert.equal(runs(names.browser), 2);
-      } else assert.equal(runs(names.workspace), 1);
-      assert.equal(error, undefined);
-      assert.deepEqual(Object.keys(runtime).sort(), ['close', 'environment']);
-      assert.deepEqual(Object.keys(runtime.environment).sort(), [
-        'DOCKER_CONFIG',
-        'DOCKER_CONTEXT',
-        'DOCKER_HOST',
-        'PATH',
-      ]);
-      if (process.platform !== 'win32') assert.ok((await stat(join(root, 'bin/docker'))).isFile());
-    });
-  }
-});
+        if (windows)
+          assert.deepEqual(
+            Object.keys((await windows.read()).images).sort(),
+            outcome === 'windows-damaged'
+              ? ['synthetic:workspace']
+              : ['synthetic:browser', 'synthetic:workspace'],
+          );
+        if (outcome === 'windows-failed' || outcome === 'windows-damaged') {
+          assert.ok(error);
+          assert.equal(runs(names.browser), 0);
+          return;
+        }
+        if (outcome === 'aborted') {
+          assert.equal(error?.name, 'AbortError');
+          assert.equal(error?.cause, signal.signal.reason);
+          return;
+        }
+        const prepared = (name) =>
+          calls.filter((command) => command[0] === 'prepare-image' && command[1] === name).length;
+        if (outcome === 'stopped') {
+          assert.equal(error?.code, 'NOD_CONTAINER_STOPPED');
+          assert.match(error.message, /workspace/);
+          assert.equal(runs(names.workspace), 2);
+          assert.equal(prepared('workspace'), 2);
+          return;
+        }
+        if (outcome === 'repaired') {
+          const repair = calls.findIndex(
+            (command) =>
+              Array.isArray(command) &&
+              command.join(' ') === `rm --force ${names.workspace} ${names.browser}`,
+          );
+          const rerun = calls.findIndex(
+            (command, index) =>
+              index > repair && command[0] === 'run' && command.includes(names.workspace),
+          );
+          assert.ok(repair >= 0 && rerun > repair);
+          assert.deepEqual(
+            calls
+              .slice(repair, rerun)
+              .filter((command) => command[0] === 'image' && command[1] === 'rm'),
+            [['image', 'rm', '--force', 'sha256:workspace', 'sha256:browser', 'sha256:old-base']],
+          );
+          assert.equal(prepared('workspace'), 2);
+          assert.equal(prepared('browser'), 2);
+          assert.equal(runs(names.browser), 2);
+        } else assert.equal(runs(names.workspace), 1);
+        assert.equal(error, undefined);
+        assert.deepEqual(Object.keys(runtime).sort(), ['close', 'environment']);
+        assert.deepEqual(Object.keys(runtime.environment).sort(), [
+          'DOCKER_CONFIG',
+          'DOCKER_CONTEXT',
+          'DOCKER_HOST',
+          'PATH',
+        ]);
+        if (process.platform !== 'win32')
+          assert.ok((await stat(join(root, 'bin/docker'))).isFile());
+      });
+    }
+  },
+);
 
 test('runtime fingerprints cover the locked packages and every source the images use, and reject symlinked input roots', async (t) => {
   const { cp, realpath } = await import('node:fs/promises');
@@ -5709,110 +5838,118 @@ test('runtime fingerprints cover the locked packages and every source the images
   await assert.rejects(run());
 });
 
-test('remote runtime preparation rejects forged content IDs and changed installed descriptors without touching the current cache', async (t) => {
-  const { prepareRuntimeUpdate } = await import('../runtime/assets.mjs');
-  const f = await fixture(t);
-  const installed = await installRuntimeArchive(f);
-  const before = await readFile(join(installed, 'lima/bin/limactl'));
-  const marker = await readFile(join(installed, '.ready.json'));
-  const options = {
-    ...f,
-    downloadUrl: 'https://updates.example.invalid/runtime',
-    fetch: () => assert.fail('A rejected descriptor must not download'),
-  };
-  await assert.rejects(prepareRuntimeUpdate({ ...f.release, id: '0'.repeat(64) }, options));
-  await assert.rejects(
-    prepareRuntimeUpdate(
-      { ...f.release, archive: { ...f.release.archive, sha256: 'a'.repeat(64) } },
-      options,
-    ),
-  );
-  assert.equal(
-    await prepareRuntimeUpdate(
-      { ...f.release, url: 'https://updates.example.invalid/replaced' },
-      options,
-    ),
-    installed,
-  );
-  await writeFile(
-    join(f.resourcesPath, 'runtime-release.json'),
-    JSON.stringify({ ...f.release, url: 'https://updates.example.invalid/original' }),
-  );
-  assert.equal(
-    await prepareRuntimeUpdate(
-      { ...f.release, url: 'https://updates.example.invalid/replaced' },
-      options,
-    ),
-    installed,
-  );
-  assert.equal(await prepareRuntimeUpdate(f.release, options), installed);
-  assert.equal(await prepareRuntimeUpdate(f.release, options), installed);
-  assert.deepEqual(await readFile(join(installed, 'lima/bin/limactl')), before);
-  assert.deepEqual(await readFile(join(installed, '.ready.json')), marker);
-  assert.deepEqual(await readdir(f.cacheRoot), [f.release.id]);
-  await writeFile(join(installed, 'lima/bin/limactl'), 'Changed synthetic executable');
-  await assert.rejects(
-    prepareRuntimeUpdate(
-      { ...f.release, url: 'https://updates.example.invalid/replaced' },
-      options,
-    ),
-  );
-});
+test(
+  'remote runtime preparation rejects forged content IDs and changed installed descriptors without touching the current cache',
+  posixOnly,
+  async (t) => {
+    const { prepareRuntimeUpdate } = await import('../runtime/assets.mjs');
+    const f = await fixture(t);
+    const installed = await installRuntimeArchive(f);
+    const before = await readFile(join(installed, 'lima/bin/limactl'));
+    const marker = await readFile(join(installed, '.ready.json'));
+    const options = {
+      ...f,
+      downloadUrl: 'https://updates.example.invalid/runtime',
+      fetch: () => assert.fail('A rejected descriptor must not download'),
+    };
+    await assert.rejects(prepareRuntimeUpdate({ ...f.release, id: '0'.repeat(64) }, options));
+    await assert.rejects(
+      prepareRuntimeUpdate(
+        { ...f.release, archive: { ...f.release.archive, sha256: 'a'.repeat(64) } },
+        options,
+      ),
+    );
+    assert.equal(
+      await prepareRuntimeUpdate(
+        { ...f.release, url: 'https://updates.example.invalid/replaced' },
+        options,
+      ),
+      installed,
+    );
+    await writeFile(
+      join(f.resourcesPath, 'runtime-release.json'),
+      JSON.stringify({ ...f.release, url: 'https://updates.example.invalid/original' }),
+    );
+    assert.equal(
+      await prepareRuntimeUpdate(
+        { ...f.release, url: 'https://updates.example.invalid/replaced' },
+        options,
+      ),
+      installed,
+    );
+    assert.equal(await prepareRuntimeUpdate(f.release, options), installed);
+    assert.equal(await prepareRuntimeUpdate(f.release, options), installed);
+    assert.deepEqual(await readFile(join(installed, 'lima/bin/limactl')), before);
+    assert.deepEqual(await readFile(join(installed, '.ready.json')), marker);
+    assert.deepEqual(await readdir(f.cacheRoot), [f.release.id]);
+    await writeFile(join(installed, 'lima/bin/limactl'), 'Changed synthetic executable');
+    await assert.rejects(
+      prepareRuntimeUpdate(
+        { ...f.release, url: 'https://updates.example.invalid/replaced' },
+        options,
+      ),
+    );
+  },
+);
 
-test('a different verified runtime downloads into its own cache, survives corrupt downloads, and is reused without starting a VM', async (t) => {
-  const { prepareRuntimeUpdate } = await import('../runtime/assets.mjs');
-  const current = await fixture(t);
-  const installed = await installRuntimeArchive(current);
-  const next = await fixture(t);
-  const executable = join(next.source, 'lima/bin/limactl');
-  await writeFile(executable, 'Synthetic second runtime');
-  const file = next.release.files.find((entry) => entry.path === 'lima/bin/limactl');
-  file.bytes = (await stat(executable)).size;
-  file.sha256 = await assetHash(executable);
-  next.release.id = createHash('sha256').update(JSON.stringify(next.release.files)).digest('hex');
-  await create(
-    { cwd: next.source, file: next.archivePath, portable: true, noMtime: true, gzip: true },
-    next.release.files.map((entry) => entry.path),
-  );
-  next.release.archive = {
-    bytes: (await stat(next.archivePath)).size,
-    sha256: await assetHash(next.archivePath),
-  };
-  const bytes = await readFile(next.archivePath);
-  let downloads = 0;
-  let corrupt = true;
-  const options = {
-    ...current,
-    downloadUrl: 'https://updates.example.invalid/runtime',
-    fetch: async () => {
-      downloads++;
-      const content = Buffer.from(bytes);
-      if (corrupt) content[30] ^= 1;
-      return new Response(content);
-    },
-  };
-  await assert.rejects(prepareRuntimeUpdate(next.release, options));
-  assert.equal(await findRuntimeAssets(current), installed);
-  assert.deepEqual(
-    (await readdir(current.cacheRoot)).sort(),
-    [current.release.id, next.release.id].sort(),
-  );
-  assert.equal(await findRuntimeAssets({ ...options, release: next.release }), undefined);
-  corrupt = false;
-  const prepared = await prepareRuntimeUpdate(next.release, options);
-  assert.notEqual(prepared, installed);
-  assert.equal(
-    await readFile(join(prepared, 'lima/bin/limactl'), 'utf8'),
-    'Synthetic second runtime',
-  );
-  assert.equal(await prepareRuntimeUpdate(next.release, options), prepared);
-  assert.equal(downloads, 2);
-  assert.equal(await findRuntimeAssets(current), installed);
-  assert.deepEqual(
-    (await readdir(current.cacheRoot)).sort(),
-    [current.release.id, next.release.id].sort(),
-  );
-});
+test(
+  'a different verified runtime downloads into its own cache, survives corrupt downloads, and is reused without starting a VM',
+  posixOnly,
+  async (t) => {
+    const { prepareRuntimeUpdate } = await import('../runtime/assets.mjs');
+    const current = await fixture(t);
+    const installed = await installRuntimeArchive(current);
+    const next = await fixture(t);
+    const executable = join(next.source, 'lima/bin/limactl');
+    await writeFile(executable, 'Synthetic second runtime');
+    const file = next.release.files.find((entry) => entry.path === 'lima/bin/limactl');
+    file.bytes = (await stat(executable)).size;
+    file.sha256 = await assetHash(executable);
+    next.release.id = createHash('sha256').update(JSON.stringify(next.release.files)).digest('hex');
+    await create(
+      { cwd: next.source, file: next.archivePath, portable: true, noMtime: true, gzip: true },
+      next.release.files.map((entry) => entry.path),
+    );
+    next.release.archive = {
+      bytes: (await stat(next.archivePath)).size,
+      sha256: await assetHash(next.archivePath),
+    };
+    const bytes = await readFile(next.archivePath);
+    let downloads = 0;
+    let corrupt = true;
+    const options = {
+      ...current,
+      downloadUrl: 'https://updates.example.invalid/runtime',
+      fetch: async () => {
+        downloads++;
+        const content = Buffer.from(bytes);
+        if (corrupt) content[30] ^= 1;
+        return new Response(content);
+      },
+    };
+    await assert.rejects(prepareRuntimeUpdate(next.release, options));
+    assert.equal(await findRuntimeAssets(current), installed);
+    assert.deepEqual(
+      (await readdir(current.cacheRoot)).sort(),
+      [current.release.id, next.release.id].sort(),
+    );
+    assert.equal(await findRuntimeAssets({ ...options, release: next.release }), undefined);
+    corrupt = false;
+    const prepared = await prepareRuntimeUpdate(next.release, options);
+    assert.notEqual(prepared, installed);
+    assert.equal(
+      await readFile(join(prepared, 'lima/bin/limactl'), 'utf8'),
+      'Synthetic second runtime',
+    );
+    assert.equal(await prepareRuntimeUpdate(next.release, options), prepared);
+    assert.equal(downloads, 2);
+    assert.equal(await findRuntimeAssets(current), installed);
+    assert.deepEqual(
+      (await readdir(current.cacheRoot)).sort(),
+      [current.release.id, next.release.id].sort(),
+    );
+  },
+);
 
 test('runtime cleanup removes only old unmounted packs and leftovers inside the managed cache', async (t) => {
   const { removeUnusedRuntimes } = await import('../runtime/assets.mjs');
