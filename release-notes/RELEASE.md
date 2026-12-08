@@ -1,6 +1,6 @@
-# Nod 0.10.8.5 — unofficial build
+# Nod 0.10.8.6 — unofficial build
 
-An unofficial Windows build of Nod 0.10.8.5 with local patches for GPU use,
+An unofficial Windows build of Nod 0.10.8.6 with local patches for GPU use,
 configurable workspace resources, quiet updates and Telegram group chats.
 
 **This is not an official Nod release.** It is not published, endorsed or
@@ -57,14 +57,16 @@ supported by n8n GmbH. Use it at your own risk.
 - A reply that addresses someone else is left alone, and so is a reply to
   another bot. Messages from bots never wake Nod.
 
-## Changes in 0.10.8.5
+## Changes in 0.10.8.6
 
+- **Open at login** is now checked the way it is written and shows why a change
+  failed instead of silently jumping back.
 - The tray and macOS menus no longer offer an update check. This build has no
   automatic checks and no way to start one by hand; a new version is installed
   by running the installer.
 - The payment-code guard counts words instead of characters again.
 
-## Fixes in 0.10.8.5
+## Fixes in 0.10.8.6
 
 - The Telegram owner lookup bound its parameter with a literal backtick instead
   of `$1`, so Telegram actions could fail with

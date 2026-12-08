@@ -1,6 +1,6 @@
 # Changes in this unofficial build
 
-Version 0.10.8.5, based on Nod 0.10.8 (upstream `c3771194`) with the local
+Version 0.10.8.6, based on Nod 0.10.8 (upstream `c3771194`) with the local
 patch set on the `release` branch of https://github.com/rainman74/nod.
 
 This is not an official Nod release. n8n GmbH does not publish, endorse or
@@ -16,6 +16,15 @@ support it.
 - The local patches apply unchanged on top of 0.10.7; the only conflict was the
   Telegram settings block on the channels page and was resolved by keeping both
   sides.
+
+## Open at login
+
+- Nod now reads the Windows login item with the same arguments it writes. Before,
+  the check compared the stored entry (`--background`) against a read without
+  arguments and could not see the entry at all, so a failed change went
+  unnoticed.
+- A failed change of this setting now shows its reason in the preferences
+  instead of being dropped.
 
 ## Recovery tool
 

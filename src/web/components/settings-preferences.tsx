@@ -468,6 +468,7 @@ export function GeneralPreferences({
       </section>
       {desktop && native.settings && (
         <section className="account-region">
+          {native.error && <Notice>{native.error}</Notice>}
           <div className="account-preference-row">
             <span>Open at login</span>
             <Switch
