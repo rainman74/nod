@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import {
   createCipheriv,
   createDecipheriv,
@@ -9957,6 +9957,7 @@ test('desktop preference steps and completion require the owned normal app and d
         await save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' });
         await save(event, { launchAtLogin: true, onboardingPreferenceStep: 'complete' });
         assert.equal((await f.storage.reopen().get()).launchAtLogin, true);
+        assert.equal(f.loginReads.at(-1)?.args?.[0], '--background');
         assert.equal((await f.storage.reopen().get()).onboardingPreferenceStep, 'complete');
         assert.equal((await f.storage.reopen().get()).notifications, false);
         await assert.rejects(save(event, { onboardingCompleted: true }));
